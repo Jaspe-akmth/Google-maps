@@ -4,13 +4,13 @@ import java.io.*;
 public class TransportNetwork {
 
     static class Stop {
-        String id;
+        int idHash;
         String name;
         double latitude;
         double longitude;
 
         public Stop(String id, String name, double lat, double lon) {
-            this.id = id;
+            this.idHash = id.hashCode();
             this.name = name;
             this.latitude = lat;
             this.longitude = lon;
@@ -18,13 +18,13 @@ public class TransportNetwork {
     }
 
     static class Route {
-        String id;
+        int idHash;
         String shortName;
         String longName;
         String type;
 
         public Route(String id, String shortName, String longName, String type) {
-            this.id = id;
+            this.idHash = id.hashCode();
             this.shortName = shortName;
             this.longName = longName;
             this.type = type;
@@ -32,12 +32,12 @@ public class TransportNetwork {
     }
 
     static class Trip {
-        String id;
-        String routeId;
+        int idHash;
+        int routeIdHash;
 
         public Trip(String id, String routeId) {
-            this.id = id;
-            this.routeId = routeId;
+            this.idHash = id.hashCode();
+            this.routeIdHash = routeId.hashCode();
         }
     }
 
@@ -63,22 +63,23 @@ public class TransportNetwork {
         }
     }
 
-    Map<String, Stop> stops = new HashMap<>();
-    Map<String, Route> routes = new HashMap<>();
-    Map<String, Trip> trips = new HashMap<>();
-    List<StopTime> stopTimes = new ArrayList<>(10_000_000); // 🔥 pré-allocation
+    Map<Integer, Stop> stops = new HashMap<>();
+    Map<Integer, Route> routes = new HashMap<>();
+    Map<Integer, Trip> trips = new HashMap<>();
+    List<StopTime> stopTimes = new ArrayList<>(10_000_000);
 
     public void loadStops(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
             BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stops.csv"));
-            reader.readLine(); // skip header
+            reader.readLine();
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] parts = fastSplit(line);
                 if (parts.length < 4) continue;
                 try {
-                    stops.put(parts[0], new Stop(parts[0], parts[1], Double.parseDouble(parts[2]), Double.parseDouble(parts[3])));
+                    Stop stop = new Stop(parts[0], parts[1], Double.parseDouble(parts[2]), Double.parseDouble(parts[3]));
+                    stops.put(stop.idHash, stop);
                 } catch (Exception ignored) {}
             }
             reader.close();
@@ -94,7 +95,8 @@ public class TransportNetwork {
             while ((line = reader.readLine()) != null) {
                 String[] parts = fastSplit(line);
                 if (parts.length < 4) continue;
-                routes.put(parts[0], new Route(parts[0], parts[1], parts[2], parts[3]));
+                Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
+                routes.put(route.idHash, route);
             }
             reader.close();
         }
@@ -109,7 +111,8 @@ public class TransportNetwork {
             while ((line = reader.readLine()) != null) {
                 String[] parts = fastSplit(line);
                 if (parts.length < 2) continue;
-                trips.put(parts[0], new Trip(parts[0], parts[1]));
+                Trip trip = new Trip(parts[0], parts[1]);
+                trips.put(trip.idHash, trip);
             }
             reader.close();
         }
@@ -119,7 +122,7 @@ public class TransportNetwork {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
             BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"));
-            reader.readLine(); // skip header
+            reader.readLine();
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] parts = fastSplit(line);
@@ -138,6 +141,8 @@ public class TransportNetwork {
     }
 
     public static void main(String[] args) {
+        long startTime = System.currentTimeMillis();
+
         TransportNetwork network = new TransportNetwork();
         try {
             network.loadStops("GTFS");
@@ -150,11 +155,16 @@ public class TransportNetwork {
             System.out.println("Nombre de lignes : " + network.routes.size());
             System.out.println("Nombre de trips : " + network.trips.size());
             System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
+
         } catch (IOException e) {
             e.printStackTrace();
         }
+
+        long endTime = System.currentTimeMillis();
+        System.out.println("Temps d'exécution total : " + (endTime - startTime) + " ms");
     }
 }
+
 
 
 
