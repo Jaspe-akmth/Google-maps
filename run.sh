@@ -1,19 +1,24 @@
 #!/bin/bash
+#!/bin/bash
 
-# Nettoyage
-echo ">> Nettoyage de out/ ..."
+echo -e "\033[1;34m>> Nettoyage de out/ ...\033[0m"
 rm -rf out
 mkdir out
 
-# Compilation
-echo ">> Compilation ..."
-javac -cp "libs/opencsv-5.7.1.jar:libs/commons-lang3-3.12.0.jar:src" -d out src/TransportNetwork.java
+echo -e "\033[1;34m>> Compilation ...\033[0m"
+javac -cp "src" -d out src/TransportNetwork.java
 
 if [ $? -eq 0 ]; then
-    echo ">> Compilation réussie"
-    echo ">> Lancement du programme ..."
-    java -cp "libs/opencsv-5.7.1.jar:libs/commons-lang3-3.12.0.jar:out" TransportNetwork
+    echo -e "\033[1;32m>> Compilation réussie\033[0m"
+    echo -e "\033[1;34m>> Lancement du programme ...\033[0m"
+    java -Xmx8G -cp "out" TransportNetwork
 else
-    echo ">> Erreur de compilation"
+    echo -e "\033[1;31m>> Erreur de compilation\033[0m"
+    exit 1
 fi
+
+
+
+
+
 
