@@ -1,0 +1,17 @@
+# Ignore IntelliJ IDEA project files
+.idea/
+*.iml
+# Ignore build output
+/out/
+target/
+build/
+
+# Ignore logs
+*.log
+
+# Ignore OS generated files
+.DS_Store
+Thumbs.db
+
+# Ignore Java compiled files
+*.class
