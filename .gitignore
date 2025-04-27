@@ -13,5 +13,11 @@ build/
 .DS_Store
 Thumbs.db
 
-# Ignore Java compiled files
+# Compilation Java
 *.class
+out/
+
+# Bibliothèques locales
+libs/*.jar
+
+GTFS/

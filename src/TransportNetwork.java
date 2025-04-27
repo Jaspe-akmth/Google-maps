@@ -1,5 +1,9 @@
 import java.util.*;   // Importation des utilitaires Java (Map, HashMap, List, etc.)
 import java.io.*;     // Pour lire des fichiers
+import com.opencsv.CSVReader;
+import com.opencsv.exceptions.CsvException;  // Ajoute l'import en haut du fichier
+
+
 
 // Déclaration de la classe principale
 public class TransportNetwork {
@@ -31,16 +35,14 @@ public class TransportNetwork {
     // ============================
     // Méthode pour charger un fichier stops.csv donné
     // ============================
-    public void loadStops(String filePath) throws IOException {
-        BufferedReader reader = new BufferedReader(new FileReader(filePath)); // Ouvre le fichier en lecture
-        String line;
+    public void loadStops(String filePath) throws IOException, CsvException {
+        CSVReader reader = new CSVReader(new FileReader(filePath));
+        List<String[]> allLines = reader.readAll();
 
-        reader.readLine(); // Ignore la première ligne (les titres des colonnes)
+        // Ignorer la première ligne (en-tête)
+        for (int i = 1; i < allLines.size(); i++) {
+            String[] parts = allLines.get(i);
 
-        while ((line = reader.readLine()) != null) {
-            String[] parts = line.split(","); // Découpe la ligne par les virgules
-
-            // Attention : vérifier qu'il y a au moins 4 colonnes
             if (parts.length < 4) continue;
 
             String id = parts[0];
@@ -48,16 +50,16 @@ public class TransportNetwork {
             double lat = Double.parseDouble(parts[2]);
             double lon = Double.parseDouble(parts[3]);
 
-            stops.put(id, new Stop(id, name, lat, lon)); // Ajoute le Stop à la map
+            stops.put(id, new Stop(id, name, lat, lon));
         }
 
-        reader.close(); // Ferme le fichier
+        reader.close();
     }
 
     // ============================
     // Nouvelle méthode : charger tous les stops.csv des 4 agences
     // ============================
-    public void loadAllStops(String baseFolderPath) throws IOException {
+    public void loadAllStops(String baseFolderPath) throws IOException, CsvException {
         // Liste des agences disponibles
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
 
@@ -87,11 +89,11 @@ public class TransportNetwork {
             // Charge tous les stops des différentes agences
             network.loadAllStops("GTFS"); // Ici, "GTFS" est le dossier principal non zippé
             network.printStops();          // Affiche tous les arrêts chargés
-        } catch (IOException e) {
+        } catch (IOException | CsvException e) {
             e.printStackTrace(); // Affiche l'erreur en cas de problème
         }
     }
 }
 
-}
+
 
