@@ -1,4 +1,11 @@
-# project algorithm
+# Transport networks project
+
+## To compile and run:
+
+```bash
+  ./run.sh
+```
 
 
-./run.sh to run and compile
+
+[syntaxe appropriée pour un .md](https://docs.gitlab.com/ee/user/markdown.html).
