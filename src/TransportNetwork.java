@@ -512,7 +512,7 @@ public class TransportNetwork {
             System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
             System.out.println("Nombre de sommets dans le graphe : " + network.graph.size());
 
-            network.testShortestPath("Alveringem", "Aubange", "10:30:00");
+            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
             //network.testShortestPath("MERODE", "DELTA", "12:30:00");
 
 
