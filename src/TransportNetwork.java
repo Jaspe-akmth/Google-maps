@@ -368,7 +368,7 @@ public class TransportNetwork {
                     queue.add(neighbor);
                     moved = true;
 
-                    System.out.println("🚍 Transport : de " + current.stopIdHash + " à " + neighbor.stopIdHash + " à " + (neighbor.timeInSeconds / 3600) + "h" + ((neighbor.timeInSeconds % 3600) / 60));
+                    //System.out.println("🚍 Transport : de " + current.stopIdHash + " à " + neighbor.stopIdHash + " à " + (neighbor.timeInSeconds / 3600) + "h" + ((neighbor.timeInSeconds % 3600) / 60));
                 }
             }
 
@@ -429,20 +429,12 @@ public class TransportNetwork {
         List<Node> path = findShortestPath(startHash, endHash, departureSeconds);
 
         if (path != null) {
-            System.out.println("Trajet trouvé !");
-            for (Node n : path) {
-                int hours = n.timeInSeconds / 3600;
-                int minutes = (n.timeInSeconds % 3600) / 60;
-                System.out.printf("Arrêt ID: %d à %02d:%02d\n", n.stopIdHash, hours, minutes);
-            }
-            Node start = path.get(0);
-            Node end = path.get(path.size() - 1);
-            System.out.println("Durée totale : " + (end.timeInSeconds - start.timeInSeconds) / 60 + " minutes");
-            System.out.println("Nombre d'arrêts traversés : " + (path.size() - 1));
+            printPath(path);  // ✅ UTILISER printPath ici
         } else {
-            System.out.println("Pas de chemin trouvé...");
+            System.out.println("❌ Pas de chemin trouvé...");
         }
     }
+
 
 
 
@@ -481,6 +473,40 @@ public class TransportNetwork {
         return R * c;
     }
 
+    public void printPath(List<Node> path) {
+        if (path == null || path.size() < 2) {
+            System.out.println("❌ Aucun chemin trouvé !");
+            return;
+        }
+
+        System.out.println("\n🛤️ Trajet détaillé :\n");
+
+        for (int i = 0; i < path.size() - 1; i++) {
+            Node current = path.get(i);
+            Node next = path.get(i + 1);
+
+            String currentName = stops.containsKey(current.stopIdHash) ? stops.get(current.stopIdHash).name : "Inconnu";
+            String nextName = stops.containsKey(next.stopIdHash) ? stops.get(next.stopIdHash).name : "Inconnu";
+
+            int hourCurrent = current.timeInSeconds / 3600;
+            int minCurrent = (current.timeInSeconds % 3600) / 60;
+            int hourNext = next.timeInSeconds / 3600;
+            int minNext = (next.timeInSeconds % 3600) / 60;
+
+            if (current.stopIdHash != next.stopIdHash) {
+                System.out.printf("🚍 De %s (%02dh%02d) ➔ %s (%02dh%02d)\n", currentName, hourCurrent, minCurrent, nextName, hourNext, minNext);
+            } else {
+                System.out.printf("🚶 MARCHE à %s (%02dh%02d ➔ %02dh%02d)\n", currentName, hourCurrent, minCurrent, hourNext, minNext);
+            }
+        }
+
+        Node start = path.get(0);
+        Node end = path.get(path.size() - 1);
+        System.out.println("\n📏 Durée totale : " + (end.timeInSeconds - start.timeInSeconds) / 60 + " minutes");
+        System.out.println("🚏 Nombre d'étapes : " + (path.size() - 1));
+    }
+
+
 
 
 
@@ -512,8 +538,10 @@ public class TransportNetwork {
             System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
             System.out.println("Nombre de sommets dans le graphe : " + network.graph.size());
 
-            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
+            //network.testShortestPath("Alveringem", "Aubange", "10:30:00");
             //network.testShortestPath("MERODE", "DELTA", "12:30:00");
+            network.testShortestPath("MICHEL-ANGE", "SCHUMAN", "04:29:00");
+
 
 
 
