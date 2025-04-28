@@ -203,7 +203,6 @@ public class TransportNetwork {
                 }
             }
         }
-
         // 4. Ajouter des arêtes d'attente au même arrêt (attendre un prochain départ)
         Map<Integer, List<Node>> stopNodesMap = new HashMap<>();
         for (Node node : graph.keySet()) {
@@ -224,6 +223,58 @@ public class TransportNetwork {
         }
     }
 
+    Map<String, List<Stop>> spatialGrid = new HashMap<>();
+    double gridSizeDegrees = 0.01; // 0.01 degré ≈ 1 km
+
+    private String getGridKey(double lat, double lon) {
+        int x = (int) (lat / gridSizeDegrees);
+        int y = (int) (lon / gridSizeDegrees);
+        return x + "_" + y;
+    }
+
+    public void buildSpatialGrid() {
+        for (Stop stop : stops.values()) {
+            String key = getGridKey(stop.latitude, stop.longitude);
+            spatialGrid.computeIfAbsent(key, k -> new ArrayList<>()).add(stop);
+        }
+    }
+
+    public List<Stop> findNearbyStops(int stopIdHash, double maxDistanceMeters) {
+        List<Stop> result = new ArrayList<>();
+        Stop center = stops.get(stopIdHash);
+        if (center == null) return result;
+
+        String centerKey = getGridKey(center.latitude, center.longitude);
+
+        for (String neighborKey : getNeighborKeys(centerKey)) {
+            List<Stop> nearby = spatialGrid.getOrDefault(neighborKey, Collections.emptyList());
+            for (Stop stop : nearby) {
+                if (stop.idHash != stopIdHash) {
+                    double dist = haversine(center.latitude, center.longitude, stop.latitude, stop.longitude);
+                    if (dist <= maxDistanceMeters) {
+                        result.add(stop);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private List<String> getNeighborKeys(String key) {
+        List<String> neighbors = new ArrayList<>();
+        String[] parts = key.split("_");
+        int x = Integer.parseInt(parts[0]);
+        int y = Integer.parseInt(parts[1]);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                neighbors.add((x + dx) + "_" + (y + dy));
+            }
+        }
+        return neighbors;
+    }
+
+
+
 
     public Integer findStopIdHashByName(String stopName) {
         for (Stop stop : stops.values()) {
@@ -234,28 +285,64 @@ public class TransportNetwork {
         return null;
     }
 
+    private int heuristic(int stopIdHash, int targetStopIdHash) {
+        Stop from = stops.get(stopIdHash);
+        Stop to = stops.get(targetStopIdHash);
+        if (from == null || to == null) return 0;
+        double distance = haversine(from.latitude, from.longitude, to.latitude, to.longitude);
+        return (int)(distance / 1.39); // Estimation du temps de marche
+    }
+
+
+
 
     public List<Node> findShortestPath(int startStopHash, int targetStopHash, int departureTimeSeconds) {
-        PriorityQueue<Node> queue = new PriorityQueue<>(Comparator.comparingInt(n -> n.timeInSeconds));
-        Map<Node, Integer> distances = new HashMap<>();
+        final int MAX_NODES_EXPLORED = 100_000;
+        final int MAX_SEARCH_TIME_MS = 180_000;
+        final int WALKING_PENALTY_SECONDS = 1200;
+        final double MAX_WALKING_DISTANCE_METERS = 100.0;
+
+        Map<Integer, Node> bestArrivalAtStop = new HashMap<>();
+        PriorityQueue<Node> queue = new PriorityQueue<>(Comparator.comparingInt(n -> n.timeInSeconds + heuristic(n.stopIdHash, targetStopHash)));
         Map<Node, Node> previous = new HashMap<>();
         Set<Node> visited = new HashSet<>();
 
         Node startNode = findEarliestAvailableNode(startStopHash, departureTimeSeconds);
         if (startNode == null) {
-            System.out.println("Aucun départ disponible après l'heure donnée depuis cet arrêt !");
+            System.out.println("Erreur : Pas de départ disponible à cette heure !");
             return null;
         }
 
+        System.out.println("🔵 Départ trouvé : " + startStopHash + " à " + (startNode.timeInSeconds / 3600) + "h" + ((startNode.timeInSeconds % 3600) / 60));
+
         queue.add(startNode);
-        distances.put(startNode, startNode.timeInSeconds);
+        bestArrivalAtStop.put(startNode.stopIdHash, startNode);
+
+        int nodesExplored = 0;
+        long searchStartTime = System.currentTimeMillis();
 
         while (!queue.isEmpty()) {
+            if (System.currentTimeMillis() - searchStartTime > MAX_SEARCH_TIME_MS) {
+                System.out.println("⏳ Temps de recherche dépassé (" + MAX_SEARCH_TIME_MS + " ms)");
+                return null;
+            }
+
             Node current = queue.poll();
             if (visited.contains(current)) continue;
             visited.add(current);
 
+            nodesExplored++;
+            if (nodesExplored % 5000 == 0) {
+                System.out.println("🔵 Nodes explorés : " + nodesExplored + ", Arrêt actuel : " + current.stopIdHash);
+            }
+
+            if (nodesExplored > MAX_NODES_EXPLORED) {
+                System.out.println("🚫 Limite de noeuds explorés atteinte (" + MAX_NODES_EXPLORED + ")");
+                return null;
+            }
+
             if (current.stopIdHash == targetStopHash) {
+                System.out.println("✅ Destination atteinte !");
                 List<Node> path = new ArrayList<>();
                 Node step = current;
                 while (step != null) {
@@ -266,21 +353,65 @@ public class TransportNetwork {
                 return path;
             }
 
+            // Explorer transport
             List<Edge> edges = graph.getOrDefault(current, Collections.emptyList());
+            boolean moved = false;
+
             for (Edge edge : edges) {
                 Node neighbor = edge.to;
                 int newTime = current.timeInSeconds + edge.cost;
 
-                if (!distances.containsKey(neighbor) || newTime < distances.get(neighbor)) {
-                    distances.put(neighbor, newTime);
+                Node bestAtNeighbor = bestArrivalAtStop.get(neighbor.stopIdHash);
+                if (bestAtNeighbor == null || newTime < bestAtNeighbor.timeInSeconds) {
+                    bestArrivalAtStop.put(neighbor.stopIdHash, neighbor);
                     previous.put(neighbor, current);
-                    queue.add(new Node(neighbor.stopIdHash, newTime));
+                    queue.add(neighbor);
+                    moved = true;
+
+                    System.out.println("🚍 Transport : de " + current.stopIdHash + " à " + neighbor.stopIdHash + " à " + (neighbor.timeInSeconds / 3600) + "h" + ((neighbor.timeInSeconds % 3600) / 60));
+                }
+            }
+
+            // Explorer marche uniquement si bloqué
+            if (!moved) {
+                List<Stop> nearby = findNearbyStops(current.stopIdHash, MAX_WALKING_DISTANCE_METERS);
+                for (Stop stopB : nearby) {
+                    if (stopB.idHash == current.stopIdHash) continue;
+
+                    Node neighbor = findEarliestAvailableNode(stopB.idHash, current.timeInSeconds);
+                    if (neighbor != null) {
+                        double distanceMeters = haversine(
+                                stops.get(current.stopIdHash).latitude, stops.get(current.stopIdHash).longitude,
+                                stopB.latitude, stopB.longitude
+                        );
+                        int walkTime = (int) (distanceMeters / 1.39);
+                        int totalTime = current.timeInSeconds + walkTime + WALKING_PENALTY_SECONDS;
+
+                        if (neighbor.timeInSeconds >= current.timeInSeconds + walkTime) {
+                            Node bestAtNeighbor = bestArrivalAtStop.get(neighbor.stopIdHash);
+                            if (bestAtNeighbor == null || totalTime < bestAtNeighbor.timeInSeconds) {
+                                bestArrivalAtStop.put(neighbor.stopIdHash, neighbor);
+                                previous.put(neighbor, current);
+                                queue.add(neighbor);
+
+                                System.out.println("🚶 MARCHE : de " + current.stopIdHash + " vers " + stopB.idHash + " (" + (int)distanceMeters + "m)");
+                            }
+                        }
+                    }
                 }
             }
         }
 
+        System.out.println("⚠️ Fin sans trouver de chemin.");
         return null;
     }
+
+
+
+
+
+
+
 
 
 
@@ -339,6 +470,19 @@ public class TransportNetwork {
         return best;
     }
 
+    public static double haversine(double lat1, double lon1, double lat2, double lon2) {
+        final int R = 6371000; // rayon Terre en mètres
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
+
+
+
 
 
 
@@ -354,8 +498,11 @@ public class TransportNetwork {
             network.loadRoutes("GTFS");
             network.loadTrips("GTFS");
             network.loadStopTimes("GTFS");
+            network.buildSpatialGrid();
+
 
             network.buildGraph(); // 🔥 CONSTRUIRE LE GRAPHE !
+
 
 
             System.out.println("Chargement et construction du graphe terminé !");
@@ -365,7 +512,9 @@ public class TransportNetwork {
             System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
             System.out.println("Nombre de sommets dans le graphe : " + network.graph.size());
 
-            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
+            network.testShortestPath("Alveringem", "Aubange", "10:30:00");
+            //network.testShortestPath("MERODE", "DELTA", "12:30:00");
+
 
 
         } catch (IOException e) {
