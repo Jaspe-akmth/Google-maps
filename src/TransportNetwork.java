@@ -297,8 +297,8 @@ public class TransportNetwork {
 
 
     public List<Node> findShortestPath(int startStopHash, int targetStopHash, int departureTimeSeconds) {
-        final int MAX_NODES_EXPLORED = 100_000;
-        final int MAX_SEARCH_TIME_MS = 180_000;
+        final int MAX_NODES_EXPLORED = 500_000;
+        final int MAX_SEARCH_TIME_MS = 30_000;
         final int WALKING_PENALTY_SECONDS = 1200;
         final double MAX_WALKING_DISTANCE_METERS = 100.0;
 
@@ -324,8 +324,10 @@ public class TransportNetwork {
         while (!queue.isEmpty()) {
             if (System.currentTimeMillis() - searchStartTime > MAX_SEARCH_TIME_MS) {
                 System.out.println("⏳ Temps de recherche dépassé (" + MAX_SEARCH_TIME_MS + " ms)");
+                System.out.println("🔵 Nombre de nœuds explorés avant timeout : " + nodesExplored);
                 return null;
             }
+
 
             Node current = queue.poll();
             if (visited.contains(current)) continue;
@@ -338,8 +340,10 @@ public class TransportNetwork {
 
             if (nodesExplored > MAX_NODES_EXPLORED) {
                 System.out.println("🚫 Limite de noeuds explorés atteinte (" + MAX_NODES_EXPLORED + ")");
+                System.out.println("🔵 Nombre de nœuds explorés avant arrêt : " + nodesExplored);
                 return null;
             }
+
 
             if (current.stopIdHash == targetStopHash) {
                 System.out.println("✅ Destination atteinte !");
@@ -394,7 +398,7 @@ public class TransportNetwork {
                                 previous.put(neighbor, current);
                                 queue.add(neighbor);
 
-                                System.out.println("🚶 MARCHE : de " + current.stopIdHash + " vers " + stopB.idHash + " (" + (int)distanceMeters + "m)");
+                                //System.out.println("🚶 MARCHE : de " + current.stopIdHash + " vers " + stopB.idHash + " (" + (int)distanceMeters + "m)");
                             }
                         }
                     }
@@ -405,13 +409,6 @@ public class TransportNetwork {
         System.out.println("⚠️ Fin sans trouver de chemin.");
         return null;
     }
-
-
-
-
-
-
-
 
 
 
@@ -436,8 +433,6 @@ public class TransportNetwork {
     }
 
 
-
-
     private int parseTimeToSeconds(String time) {
         String[] parts = time.split(":");
         int h = Integer.parseInt(parts[0]);
@@ -459,8 +454,23 @@ public class TransportNetwork {
                 }
             }
         }
+
+        // 🚀 Si aucun départ trouvé, accepter un départ dans la prochaine 30 minutes
+        if (best == null) {
+            for (Node node : graph.keySet()) {
+                if (node.stopIdHash == startStopHash && node.timeInSeconds >= departureTimeSeconds - 1800) { // 1800s = 30min
+                    int delta = node.timeInSeconds - departureTimeSeconds;
+                    if (delta >= 0 && delta < minDelta) {
+                        minDelta = delta;
+                        best = node;
+                    }
+                }
+            }
+        }
+
         return best;
     }
+
 
     public static double haversine(double lat1, double lon1, double lat2, double lon2) {
         final int R = 6371000; // rayon Terre en mètres
@@ -481,6 +491,8 @@ public class TransportNetwork {
 
         System.out.println("\n🛤️ Trajet détaillé :\n");
 
+        double totalWalkingMeters = 0;
+
         for (int i = 0; i < path.size() - 1; i++) {
             Node current = path.get(i);
             Node next = path.get(i + 1);
@@ -493,24 +505,27 @@ public class TransportNetwork {
             int hourNext = next.timeInSeconds / 3600;
             int minNext = (next.timeInSeconds % 3600) / 60;
 
-            if (current.stopIdHash != next.stopIdHash) {
-                System.out.printf("🚍 De %s (%02dh%02d) ➔ %s (%02dh%02d)\n", currentName, hourCurrent, minCurrent, nextName, hourNext, minNext);
+            if (current.stopIdHash == next.stopIdHash) {
+                // 🚶 Marche (même arrêt, temps différent)
+                int walkTime = next.timeInSeconds - current.timeInSeconds;
+                double distance = walkTime * 1.39; // vitesse moyenne marche humaine
+                totalWalkingMeters += distance;
+                System.out.printf("🚶 Marcher %.0f mètres à %s (%02dh%02d ➔ %02dh%02d)\n",
+                        distance, currentName, hourCurrent, minCurrent, hourNext, minNext);
             } else {
-                System.out.printf("🚶 MARCHE à %s (%02dh%02d ➔ %02dh%02d)\n", currentName, hourCurrent, minCurrent, hourNext, minNext);
+                // 🚍 Transport normal
+                System.out.printf("🚍 Transport de %s (%02dh%02d) à %s (%02dh%02d)\n",
+                        currentName, hourCurrent, minCurrent, nextName, hourNext, minNext);
             }
         }
 
         Node start = path.get(0);
         Node end = path.get(path.size() - 1);
+
         System.out.println("\n📏 Durée totale : " + (end.timeInSeconds - start.timeInSeconds) / 60 + " minutes");
         System.out.println("🚏 Nombre d'étapes : " + (path.size() - 1));
+        System.out.printf("🚶‍♂️ Distance totale à pied : %.0f mètres\n", totalWalkingMeters);
     }
-
-
-
-
-
-
 
 
 
@@ -527,8 +542,7 @@ public class TransportNetwork {
             network.buildSpatialGrid();
 
 
-            network.buildGraph(); // 🔥 CONSTRUIRE LE GRAPHE !
-
+            network.buildGraph();
 
 
             System.out.println("Chargement et construction du graphe terminé !");
@@ -538,9 +552,10 @@ public class TransportNetwork {
             System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
             System.out.println("Nombre de sommets dans le graphe : " + network.graph.size());
 
-            //network.testShortestPath("Alveringem", "Aubange", "10:30:00");
-            //network.testShortestPath("MERODE", "DELTA", "12:30:00");
-            network.testShortestPath("MICHEL-ANGE", "SCHUMAN", "04:29:00");
+            //network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
+            //network.testShortestPath("HANKAR", "DELTA", "12:30:00"); // <1 arret
+            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
+            network.testShortestPath("MICHEL-ANGE", "SCHUMAN", "04:29:00"); // 1 arret
 
 
 
