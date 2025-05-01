@@ -354,27 +354,59 @@ public class TransportNetwork {
         System.out.println("Noeuds explorés : " + nodesExplored);
     }
 
-    public String getStopIdByName(String stopName) {
+    public List<String> getAllStopIdsByName(String name) {
+        List<String> result = new ArrayList<>();
         for (Stop stop : stops.values()) {
-            if (stop.name.equalsIgnoreCase(stopName)) {
-                return stop.id;
+            if (stop.name.equalsIgnoreCase(name)) {
+                if (horairesParArret.containsKey(stop.id) && !horairesParArret.get(stop.id).isEmpty()) {
+                    result.add(stop.id);
+                }
             }
         }
-        return null;
+        return result;
     }
+
+
+
+
 
 
     public void test(String startStopName, String endStopName, String departureTimeStr) {
-        String startStopId = getStopIdByName(startStopName);
-        String endStopId = getStopIdByName(endStopName);
+        List<String> startIds = getAllStopIdsByName(startStopName);
+        List<String> endIds = getAllStopIdsByName(endStopName);
 
-        if (startStopId == null || endStopId == null) {
-            System.out.println("❌ Erreur : arrêt introuvable.");
+        System.out.println("🔎 StopIds pour " + startStopName + " : " + startIds);
+        System.out.println("🔎 StopIds pour " + endStopName + " : " + endIds);
+
+        if (startIds.isEmpty() || endIds.isEmpty()) {
+            System.out.println("❌ Aucun arrêt valide trouvé.");
             return;
         }
 
-        findShortestPathHybrid(startStopId, endStopId, departureTimeStr);
+        int tested = 0;
+        int successful = 0;
+
+        for (String sid : startIds) {
+            for (String eid : endIds) {
+                if (sid.equals(eid)) continue;
+                tested++;
+
+                Integer available = findNextAvailableTime(sid, parseTimeToSeconds(departureTimeStr));
+                if (available != null) {
+                    findShortestPathHybrid(sid, eid, departureTimeStr);
+                    successful++;
+                }
+            }
+        }
+
+
+        if (successful == 0) {
+            System.out.println("❌ Aucun chemin valide trouvé.");
+        }
     }
+
+
+
 
     public static void main(String[] args) {
         long startTime = System.currentTimeMillis();
@@ -396,15 +428,14 @@ public class TransportNetwork {
             System.out.println("Chargement et construction du graphe terminé !");
 
 
+            //network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
+            //network.test("TRONE", "SCHUMAN", "12:29:00");
+
+            network.test("MEISER", "DA VINCI", "12:29:00");
 
 
-            network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
-            network.test("TRONE", "SCHUMAN", "12:29:00");
-
-
-            ////network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
-            //            //network.testShortestPath("HANKAR", "DELTA", "12:30:00"); // <1 arret
-            //            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
+            //network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
+            //network.testShortestPath("HANKAR", "DELTA", "12:30:00"); // <1 arret
 
         } catch (IOException e) {
             e.printStackTrace();
