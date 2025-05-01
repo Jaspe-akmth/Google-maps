@@ -19,7 +19,7 @@ public class TransportNetwork {
         }
     }
 
-    public class StopInfo {
+    public static class StopInfo {
         String stopId;
         int availableTime;
 
@@ -36,8 +36,6 @@ public class TransportNetwork {
             return availableTime;
         }
     }
-
-
 
     static class Route {
         String id;
@@ -126,7 +124,6 @@ public class TransportNetwork {
         return line.split(",", -1);
     }
 
-
     public void loadStops(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
@@ -145,8 +142,6 @@ public class TransportNetwork {
         }
     }
 
-
-
     public void loadRoutes(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
@@ -157,12 +152,11 @@ public class TransportNetwork {
                 String[] parts = fastSplit(line);
                 if (parts.length < 4) continue;
                 Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
-                routes.put(String.valueOf(route.id.hashCode()), route);
+                routes.put(String.valueOf(route.id.hashCode()), route); // ✅ comme dans ta version d'origine
             }
             reader.close();
         }
     }
-
 
     public void loadTrips(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
@@ -174,7 +168,7 @@ public class TransportNetwork {
                 String[] parts = fastSplit(line);
                 if (parts.length < 2) continue;
                 Trip trip = new Trip(parts[0], parts[1]);
-                trips.put(String.valueOf(trip.id.hashCode()), trip);
+                trips.put(String.valueOf(trip.id.hashCode()), trip); // ✅ comme dans ta version d'origine
             }
             reader.close();
         }
@@ -190,74 +184,60 @@ public class TransportNetwork {
                 String[] parts = fastSplit(line);
                 if (parts.length < 4) continue;
                 try {
-                    stopTimes.add(new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3])));
+                    StopTime st = new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3]));
+                    stopTimes.add(st);
+                    horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st); // Ajout correctif
                 } catch (Exception ignored) {}
             }
             reader.close();
         }
     }
 
-
     public void buildGraphHybrid() {
-        // 1. Grouper les StopTimes par tripId (en utilisant tripId comme clé)
         Map<String, List<StopTime>> tripsGrouped = new HashMap<>();
         for (StopTime st : stopTimes) {
             tripsGrouped.computeIfAbsent(st.tripId, k -> new ArrayList<>()).add(st);
         }
 
-        // 2. Pour chaque trip, trier les StopTimes par stopSequence
         for (List<StopTime> tripStopTimes : tripsGrouped.values()) {
             tripStopTimes.sort(Comparator.comparingInt(st -> st.stopSequence));
 
-            // 3. Construire les arêtes entre les arrêts successifs dans un trip
             for (int i = 0; i < tripStopTimes.size() - 1; i++) {
                 StopTime current = tripStopTimes.get(i);
                 StopTime next = tripStopTimes.get(i + 1);
                 int travelTime = next.departureSeconds - current.departureSeconds;
 
-                // Si le temps de trajet est valide (pas plus d'une heure)
                 if (travelTime >= 0 && travelTime <= 3600) {
-                    Trip trip = trips.get(current.tripId);
+                    Trip trip = trips.get(String.valueOf(current.tripId.hashCode())); // ✅ cohérence assurée
                     if (trip != null) {
-                        // Ajouter l'arête au graphe avec des String pour les stopId
                         graph.computeIfAbsent(current.stopId, k -> new ArrayList<>())
                                 .add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
-                        System.out.println("Arête ajoutée de " + current.stopId + " à " + next.stopId);
                     }
                 }
             }
         }
 
-
-// Trier les horaires pour chaque arrêt (par heure croissante)
-        // Trier les horaires pour chaque arrêt (par heure croissante)
         for (List<StopTime> horaires : horairesParArret.values()) {
             horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
         }
 
-// 5. Relier les horaires successifs au même arrêt (attente entre départs)
         for (List<StopTime> horaires : horairesParArret.values()) {
             for (int i = 0; i < horaires.size() - 1; i++) {
                 StopTime from = horaires.get(i);
                 StopTime to = horaires.get(i + 1);
                 int waitTime = to.departureSeconds - from.departureSeconds;
 
-                // Si le temps d'attente est valide (pas plus d'une heure)
                 if (waitTime > 0 && waitTime <= 3600) {
-                    // Ajouter l'arête d'attente entre deux horaires successifs au même arrêt
-                    // Ici, on s'assure que la clé est un String (on convertit les temps en String)
-                    graph.computeIfAbsent(String.valueOf(from.departureSeconds), k -> new ArrayList<>())
-                            .add(new Edge(String.valueOf(from.departureSeconds), String.valueOf(to.departureSeconds), waitTime, ""));
-                    //System.out.println("Arête d'attente ajoutée entre " + from.departureSeconds + " et " + to.departureSeconds);
+                    graph.computeIfAbsent(from.stopId, k -> new ArrayList<>())
+                            .add(new Edge(from.stopId, to.stopId, waitTime, ""));
                 }
             }
         }
-
+        // ✅ Statistiques
+        int totalEdges = graph.values().stream().mapToInt(List::size).sum();
+        System.out.println("✔️ Nombre de sommets (nœuds avec voisins) : " + graph.keySet().size());
+        System.out.println("✔️ Nombre total d’arêtes : " + totalEdges);
     }
-
-
-
-
 
 
     private static int parseTimeToSeconds(String time) {
@@ -268,7 +248,6 @@ public class TransportNetwork {
         return h * 3600 + m * 60 + s;
     }
 
-
     public Integer findNextAvailableTime(String stopId, int afterTime) {
         List<StopTime> horaires = horairesParArret.get(stopId);
         if (horaires == null) return null;
@@ -277,10 +256,6 @@ public class TransportNetwork {
         }
         return null;
     }
-
-
-
-
 
     public String findStopByHash(int hash) {
         for (String stopId : stops.keySet()) {
@@ -298,43 +273,41 @@ public class TransportNetwork {
         }
         Collections.reverse(path);
 
-        System.out.println("\nTrajet trouvé :");
-        for (String stopId : path) {
+        System.out.println("\n🧭 Itinéraire détaillé :");
+
+        for (int i = 0; i < path.size(); i++) {
+            String stopId = path.get(i);
             Stop stop = stops.get(stopId);
-            if (stop != null) {
-                System.out.println("- " + stop.name);
+            String stopName = (stop != null) ? stop.name : stopId;
+            int timeInSec = distances.get(stopId);
+            String timeFormatted = String.format("%02dh%02d", timeInSec / 3600, (timeInSec % 3600) / 60);
+
+            System.out.print("🅿️  " + stopName + " (" + stopId + ") à " + timeFormatted);
+
+            if (i < path.size() - 1) {
+                int nextTime = distances.get(path.get(i + 1));
+                int duration = (nextTime - timeInSec) / 60;
+                System.out.println("  ➡️  " + duration + " min ➡️");
+            } else {
+                System.out.println("  🛑 Arrivée");
             }
         }
-        System.out.println("Durée estimée : " + (distances.get(destinationStop) / 60) + " min");
+
+        int totalDuration = (distances.get(destinationStop) - distances.get(path.get(0))) / 60;
+        System.out.println("\n🕒 Durée totale estimée : " + totalDuration + " minutes");
     }
+
 
     public Map<String, Stop> getStops() {
         return this.stops;
     }
 
-
-
-
     public void findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
         int departureTime = parseTimeToSeconds(departureTimeStr);
-
-        // PriorityQueue triée par availableTime croissant
         PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(s -> s.availableTime));
         Map<String, Integer> distances = new HashMap<>();
         Map<String, String> previous = new HashMap<>();
-        System.out.println("📍 Vérification des horaires disponibles pour " + startStopId);
-        List<StopTime> horaires = horairesParArret.get(startStopId);
-        List<Integer> horairesInSeconds = new ArrayList<>();        if (horaires == null) {
-            System.out.println("❌ Aucun horaire trouvé dans horairesParArret pour l'arrêt : " + startStopId);
-        } else {
-            System.out.println("✔️ Horaires trouvés (" + horaires.size() + ") :");
-            for (int i = 0; i < Math.min(10, horaires.size()); i++) {
-                StopTime st = horaires.get(i);  // Récupérer un StopTime
-                int seconds = st.departureSeconds;  // Accéder à l'attribut 'departureSeconds'
-                System.out.println(" - " + seconds + " sec = " + (seconds / 3600) + "h" + ((seconds % 3600) / 60));
-            }
 
-        }
 
 
         Integer startAvailable = findNextAvailableTime(startStopId, departureTime);
@@ -352,7 +325,6 @@ public class TransportNetwork {
             StopInfo current = queue.poll();
             String currentStop = current.stopId;
             int currentTime = current.availableTime;
-
             nodesExplored++;
 
             if (!stops.containsKey(currentStop)) {
@@ -382,12 +354,27 @@ public class TransportNetwork {
         System.out.println("Noeuds explorés : " + nodesExplored);
     }
 
-
-
-    public void test(String startStopId, String endStopId, String departureTimeStr) {
-        findShortestPathHybrid(startStopId, endStopId, departureTimeStr);
+    public String getStopIdByName(String stopName) {
+        for (Stop stop : stops.values()) {
+            if (stop.name.equalsIgnoreCase(stopName)) {
+                return stop.id;
+            }
+        }
+        return null;
     }
 
+
+    public void test(String startStopName, String endStopName, String departureTimeStr) {
+        String startStopId = getStopIdByName(startStopName);
+        String endStopId = getStopIdByName(endStopName);
+
+        if (startStopId == null || endStopId == null) {
+            System.out.println("❌ Erreur : arrêt introuvable.");
+            return;
+        }
+
+        findShortestPathHybrid(startStopId, endStopId, departureTimeStr);
+    }
 
     public static void main(String[] args) {
         long startTime = System.currentTimeMillis();
@@ -398,49 +385,26 @@ public class TransportNetwork {
             network.loadRoutes("GTFS");
             network.loadTrips("GTFS");
             network.loadStopTimes("GTFS");
+
+            System.out.println("Nombre stops : " + network.stops.size());
+            System.out.println("Nombre de routes : " + network.routes.size());
+            System.out.println("Nombre de trips : " + network.trips.size());
+            System.out.println("Nombre stoptime programmés : " + network.stopTimes.size());
+
             network.buildGraphHybrid();
 
             System.out.println("Chargement et construction du graphe terminé !");
-            System.out.println("Nombre d'arrêts : " + network.stops.size());
-            System.out.println("Nombre de lignes : " + network.routes.size());
-            System.out.println("Nombre de trips : " + network.trips.size());
-            System.out.println("Nombre d'arrêts programmés : " + network.stopTimes.size());
-
-            System.out.println("📍 Vérification des horaires disponibles pour MICHEL-ANGE");
-
-            // Exemple de Map (supposé comme un dictionnaire d'arrêts)
-            // Exemple de Map (supposé comme un dictionnaire d'arrêts)
-// On récupère un Map<String, Stop> au lieu d'un Map<Integer, Stop>
-            Map<String, Stop> stopMap = network.getStops();
-
-// Itérer sur les arrêts et récupérer leurs horaires
-            for (Map.Entry<String, Stop> entry : stopMap.entrySet()) {
-                Integer stopId = entry.getKey();
-                Stop stop = entry.getValue();
-
-                // Traiter les horaires pour chaque stop
-                List<StopTime> horaires = network.horairesParArret.get(stopId);
-                if (horaires != null) {
-                    System.out.println("✅ Horaires disponibles pour " + stop.name + " (ID: " + stopId + ") : " + horaires.size() + " horaires");
-                    for (int i = 0; i < Math.min(10, horaires.size()); i++) {
-                        int seconds = horaires.get(i).departureSeconds;
-                        System.out.println(" - " + seconds + " sec = " + (seconds / 3600) + "h" + ((seconds % 3600) / 60));
-                    }
-                }
-            }
 
 
 
-
-
-            //public static List<StopTime> stopTimes = new ArrayList<>();
-
-            System.out.println("📦 Horaires pour STIB-1234 : " + network.horairesParArret.get("STIB-1234"));
 
             network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
-            //network.test("TRONE", "SCHUMAN", "04:29:00");
+            network.test("TRONE", "SCHUMAN", "12:29:00");
 
 
+            ////network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
+            //            //network.testShortestPath("HANKAR", "DELTA", "12:30:00"); // <1 arret
+            //            network.testShortestPath("TRONE", "SCHUMAN", "04:29:00");
 
         } catch (IOException e) {
             e.printStackTrace();
@@ -450,6 +414,8 @@ public class TransportNetwork {
         System.out.println("Temps d'exécution total : " + (endTime - startTime) + " ms");
     }
 }
+
+
 
 
 
