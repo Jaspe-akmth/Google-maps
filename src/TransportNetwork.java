@@ -301,8 +301,22 @@ public class TransportNetwork {
     public Map<String, Stop> getStops() {
         return this.stops;
     }
+    public static class PathResult {
+        String destinationStop;
+        Map<String, String> previous;
+        Map<String, Integer> distances;
+        int totalDuration;
 
-    public void findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
+        public PathResult(String dest, Map<String, String> prev, Map<String, Integer> dist, int duration) {
+            this.destinationStop = dest;
+            this.previous = prev;
+            this.distances = dist;
+            this.totalDuration = duration;
+        }
+    }
+
+
+    public PathResult  findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
         int departureTime = parseTimeToSeconds(departureTimeStr);
         PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(s -> s.availableTime));
         Map<String, Integer> distances = new HashMap<>();
@@ -313,7 +327,7 @@ public class TransportNetwork {
         Integer startAvailable = findNextAvailableTime(startStopId, departureTime);
         if (startAvailable == null) {
             System.out.println("Pas de départ disponible à " + startStopId);
-            return;
+            return null;
         }
 
         queue.add(new StopInfo(startStopId, startAvailable));
@@ -332,9 +346,9 @@ public class TransportNetwork {
             }
 
             if (currentStop.equals(endStopId)) {
-                printPath(currentStop, previous, distances);
-                System.out.println("Noeuds explorés : " + nodesExplored);
-                return;
+                int totalDuration = (distances.get(currentStop) - distances.get(startStopId)) / 60;
+                return new PathResult(currentStop, previous, distances, totalDuration);
+
             }
 
             List<Edge> neighbors = graph.getOrDefault(currentStop, Collections.emptyList());
@@ -350,8 +364,7 @@ public class TransportNetwork {
             }
         }
 
-        System.out.println("Pas de chemin trouvé.");
-        System.out.println("Noeuds explorés : " + nodesExplored);
+        return null;
     }
 
     public List<String> getAllStopIdsByName(String name) {
@@ -385,6 +398,8 @@ public class TransportNetwork {
 
         int tested = 0;
         int successful = 0;
+        int bestDuration = Integer.MAX_VALUE;
+        PathResult bestPath = null;
 
         for (String sid : startIds) {
             for (String eid : endIds) {
@@ -393,17 +408,26 @@ public class TransportNetwork {
 
                 Integer available = findNextAvailableTime(sid, parseTimeToSeconds(departureTimeStr));
                 if (available != null) {
-                    findShortestPathHybrid(sid, eid, departureTimeStr);
-                    successful++;
+                    PathResult result = findShortestPathHybrid(sid, eid, departureTimeStr);
+                    if (result != null) {
+                        successful++;
+                        if (result.totalDuration < bestDuration) {
+                            bestDuration = result.totalDuration;
+                            bestPath = result;
+                        }
+                    }
                 }
             }
         }
 
 
-        if (successful == 0) {
+        if (bestPath != null) {
+            printPath(bestPath.destinationStop, bestPath.previous, bestPath.distances);
+        } else {
             System.out.println("❌ Aucun chemin valide trouvé.");
         }
     }
+
 
 
 
@@ -418,10 +442,10 @@ public class TransportNetwork {
             network.loadTrips("GTFS");
             network.loadStopTimes("GTFS");
 
-            System.out.println("Nombre stops : " + network.stops.size());
-            System.out.println("Nombre de routes : " + network.routes.size());
-            System.out.println("Nombre de trips : " + network.trips.size());
-            System.out.println("Nombre stoptime programmés : " + network.stopTimes.size());
+            //System.out.println("Nombre stops : " + network.stops.size());
+            //System.out.println("Nombre de routes : " + network.routes.size());
+            //System.out.println("Nombre de trips : " + network.trips.size());
+            //System.out.println("Nombre stoptime programmés : " + network.stopTimes.size());
 
             network.buildGraphHybrid();
 
@@ -429,9 +453,9 @@ public class TransportNetwork {
 
 
             //network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
-            //network.test("TRONE", "SCHUMAN", "12:29:00");
+            //network.test("MEISER", "DA VINCI", "12:29:00");
+            network.test("TRONE", "SCHUMAN", "12:29:00");
 
-            network.test("MEISER", "DA VINCI", "12:29:00");
 
 
             //network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
