@@ -185,6 +185,7 @@ public class TransportNetwork {
                 if (parts.length < 4) continue;
                 try {
                     StopTime st = new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3]));
+                    if (!stops.containsKey(st.stopId)) continue; // filtre ici
                     stopTimes.add(st);
                     horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st); // Ajout correctif
                 } catch (Exception ignored) {}
@@ -192,6 +193,65 @@ public class TransportNetwork {
             reader.close();
         }
     }
+
+    public void addWalkingEdges(double maxDistanceMeters) {
+        final double DEG_LAT_PER_METER = 1.0 / 111320.0; // ~111.32 km par degré latitude
+        final double cellSizeDegrees = maxDistanceMeters * DEG_LAT_PER_METER;
+
+        // Indexer les arrêts par cellule de grille
+        Map<String, List<Stop>> grid = new HashMap<>();
+        for (Stop stop : stops.values()) {
+            String key = gridKey(stop.latitude, stop.longitude, cellSizeDegrees);
+            grid.computeIfAbsent(key, k -> new ArrayList<>()).add(stop);
+        }
+
+        int added = 0;
+        for (Stop stopA : stops.values()) {
+            String key = gridKey(stopA.latitude, stopA.longitude, cellSizeDegrees);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    String neighborKey = gridKey(stopA.latitude + dx * cellSizeDegrees,
+                            stopA.longitude + dy * cellSizeDegrees,
+                            cellSizeDegrees);
+                    List<Stop> candidates = grid.getOrDefault(neighborKey, Collections.emptyList());
+                    for (Stop stopB : candidates) {
+                        if (stopA.id.equals(stopB.id)) continue;
+
+                        double distance = haversine(stopA.latitude, stopA.longitude, stopB.latitude, stopB.longitude);
+                        if (distance <= maxDistanceMeters) {
+                            int walkingTime = (int) (distance / 1.39);
+                            graph.computeIfAbsent(stopA.id, k -> new ArrayList<>())
+                                    .add(new Edge(stopA.id, stopB.id, walkingTime, "WALK"));
+                            added++;
+                        }
+                    }
+                }
+            }
+        }
+
+        System.out.println("🚶 Arêtes de marche ajoutées : " + added);
+    }
+
+    private String gridKey(double lat, double lon, double cellSizeDegrees) {
+        int x = (int) (lat / cellSizeDegrees);
+        int y = (int) (lon / cellSizeDegrees);
+        return x + "_" + y;
+    }
+
+
+
+    public static double haversine(double lat1, double lon1, double lat2, double lon2) {
+        final int R = 6371000; // Rayon de la Terre en mètres
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
+
+
 
     public void buildGraphHybrid() {
         Map<String, List<StopTime>> tripsGrouped = new HashMap<>();
@@ -210,8 +270,7 @@ public class TransportNetwork {
                 if (travelTime >= 0 && travelTime <= 3600) {
                     Trip trip = trips.get(String.valueOf(current.tripId.hashCode())); // ✅ cohérence assurée
                     if (trip != null) {
-                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>())
-                                .add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
+                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>()).add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
                     }
                 }
             }
@@ -235,8 +294,9 @@ public class TransportNetwork {
         }
         // ✅ Statistiques
         int totalEdges = graph.values().stream().mapToInt(List::size).sum();
-        System.out.println("✔️ Nombre de sommets (nœuds avec voisins) : " + graph.keySet().size());
-        System.out.println("✔️ Nombre total d’arêtes : " + totalEdges);
+        addWalkingEdges(50); // ← tu peux augmenter à 150 ou 300 si besoin
+
+
     }
 
 
@@ -388,8 +448,6 @@ public class TransportNetwork {
         List<String> startIds = getAllStopIdsByName(startStopName);
         List<String> endIds = getAllStopIdsByName(endStopName);
 
-        System.out.println("🔎 StopIds pour " + startStopName + " : " + startIds);
-        System.out.println("🔎 StopIds pour " + endStopName + " : " + endIds);
 
         if (startIds.isEmpty() || endIds.isEmpty()) {
             System.out.println("❌ Aucun arrêt valide trouvé.");
@@ -454,12 +512,9 @@ public class TransportNetwork {
 
             //network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
             //network.test("MEISER", "DA VINCI", "12:29:00");
-            network.test("TRONE", "SCHUMAN", "12:29:00");
+            //network.test("TRONE", "SCHUMAN", "12:29:00");
 
-
-
-            //network.testShortestPath("Alveringem Doornboom", "Aubange", "10:30:00");
-            //network.testShortestPath("HANKAR", "DELTA", "12:30:00"); // <1 arret
+            network.test("Alveringem Doornboom", "Aubange", "10:30:00");
 
         } catch (IOException e) {
             e.printStackTrace();
