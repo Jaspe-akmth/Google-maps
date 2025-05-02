@@ -3,115 +3,6 @@ import java.io.*;
 
 public class TransportNetwork {
 
-    static class Stop {
-        String id;
-        int idHash;
-        String name;
-        double latitude;
-        double longitude;
-
-        public Stop(String id, String name, double lat, double lon) {
-            this.id = id;
-            this.idHash = id.hashCode();
-            this.name = name;
-            this.latitude = lat;
-            this.longitude = lon;
-        }
-    }
-
-    public static class StopInfo {
-        String stopId;
-        int availableTime;
-
-        public StopInfo(String stopId, int availableTime) {
-            this.stopId = stopId;
-            this.availableTime = availableTime;
-        }
-
-        public String getStopId() {
-            return stopId;
-        }
-
-        public int getAvailableTime() {
-            return availableTime;
-        }
-    }
-
-    static class Route {
-        String id;
-        String shortName;
-        String longName;
-        String type;
-
-        public Route(String id, String shortName, String longName, String type) {
-            this.id = id;
-            this.shortName = shortName;
-            this.longName = longName;
-            this.type = type;
-        }
-    }
-
-    static class Trip {
-        String id;
-        String routeId;
-
-        public Trip(String id, String routeId) {
-            this.id = id;
-            this.routeId = routeId;
-        }
-    }
-
-    static class Node {
-        int stopIdHash;
-        int timeInSeconds;
-
-        public Node(int stopIdHash, int timeInSeconds) {
-            this.stopIdHash = stopIdHash;
-            this.timeInSeconds = timeInSeconds;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof Node)) return false;
-            Node node = (Node) o;
-            return stopIdHash == node.stopIdHash && timeInSeconds == node.timeInSeconds;
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(stopIdHash, timeInSeconds);
-        }
-    }
-
-    static class StopTime {
-        String tripId;
-        String stopId;
-        int departureSeconds;
-        int stopSequence;
-
-        public StopTime(String tripId, String stopId, String departureTime, int stopSequence) {
-            this.tripId = tripId;
-            this.stopId = stopId;
-            this.departureSeconds = parseTimeToSeconds(departureTime);
-            this.stopSequence = stopSequence;
-        }
-    }
-
-    static class Edge {
-        String fromStopId;
-        String toStopId;
-        int travelTime;
-        String routeId;
-
-        public Edge(String from, String to, int travelTime, String routeId) {
-            this.fromStopId = from;
-            this.toStopId = to;
-            this.travelTime = travelTime;
-            this.routeId = routeId;
-        }
-    }
-
     Map<String, Stop> stops = new HashMap<>();
     Map<String, Route> routes = new HashMap<>();
     Map<String, Trip> trips = new HashMap<>();
@@ -152,7 +43,7 @@ public class TransportNetwork {
                 String[] parts = fastSplit(line);
                 if (parts.length < 4) continue;
                 Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
-                routes.put(String.valueOf(route.id.hashCode()), route); // ✅ comme dans ta version d'origine
+                routes.put(String.valueOf(route.id.hashCode()), route);
             }
             reader.close();
         }
@@ -168,7 +59,7 @@ public class TransportNetwork {
                 String[] parts = fastSplit(line);
                 if (parts.length < 2) continue;
                 Trip trip = new Trip(parts[0], parts[1]);
-                trips.put(String.valueOf(trip.id.hashCode()), trip); // ✅ comme dans ta version d'origine
+                trips.put(String.valueOf(trip.id.hashCode()), trip);
             }
             reader.close();
         }
@@ -185,9 +76,9 @@ public class TransportNetwork {
                 if (parts.length < 4) continue;
                 try {
                     StopTime st = new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3]));
-                    if (!stops.containsKey(st.stopId)) continue; // filtre ici
+                    if (!stops.containsKey(st.stopId)) continue;
                     stopTimes.add(st);
-                    horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st); // Ajout correctif
+                    horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st);
                 } catch (Exception ignored) {}
             }
             reader.close();
@@ -195,10 +86,9 @@ public class TransportNetwork {
     }
 
     public void addWalkingEdges(double maxDistanceMeters) {
-        final double DEG_LAT_PER_METER = 1.0 / 111320.0; // ~111.32 km par degré latitude
+        final double DEG_LAT_PER_METER = 1.0 / 111320.0;
         final double cellSizeDegrees = maxDistanceMeters * DEG_LAT_PER_METER;
 
-        // Indexer les arrêts par cellule de grille
         Map<String, List<Stop>> grid = new HashMap<>();
         for (Stop stop : stops.values()) {
             String key = gridKey(stop.latitude, stop.longitude, cellSizeDegrees);
@@ -216,8 +106,7 @@ public class TransportNetwork {
                     List<Stop> candidates = grid.getOrDefault(neighborKey, Collections.emptyList());
                     for (Stop stopB : candidates) {
                         if (stopA.id.equals(stopB.id)) continue;
-
-                        double distance = haversine(stopA.latitude, stopA.longitude, stopB.latitude, stopB.longitude);
+                        double distance = Utils.haversine(stopA.latitude, stopA.longitude, stopB.latitude, stopB.longitude);
                         if (distance <= maxDistanceMeters) {
                             int walkingTime = (int) (distance / 1.39);
                             graph.computeIfAbsent(stopA.id, k -> new ArrayList<>())
@@ -238,21 +127,6 @@ public class TransportNetwork {
         return x + "_" + y;
     }
 
-
-
-    public static double haversine(double lat1, double lon1, double lat2, double lon2) {
-        final int R = 6371000; // Rayon de la Terre en mètres
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
-                        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return R * c;
-    }
-
-
-
     public void buildGraphHybrid() {
         Map<String, List<StopTime>> tripsGrouped = new HashMap<>();
         for (StopTime st : stopTimes) {
@@ -261,16 +135,15 @@ public class TransportNetwork {
 
         for (List<StopTime> tripStopTimes : tripsGrouped.values()) {
             tripStopTimes.sort(Comparator.comparingInt(st -> st.stopSequence));
-
             for (int i = 0; i < tripStopTimes.size() - 1; i++) {
                 StopTime current = tripStopTimes.get(i);
                 StopTime next = tripStopTimes.get(i + 1);
                 int travelTime = next.departureSeconds - current.departureSeconds;
-
                 if (travelTime >= 0 && travelTime <= 3600) {
-                    Trip trip = trips.get(String.valueOf(current.tripId.hashCode())); // ✅ cohérence assurée
+                    Trip trip = trips.get(String.valueOf(current.tripId.hashCode()));
                     if (trip != null) {
-                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>()).add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
+                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>())
+                                .add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
                     }
                 }
             }
@@ -285,27 +158,14 @@ public class TransportNetwork {
                 StopTime from = horaires.get(i);
                 StopTime to = horaires.get(i + 1);
                 int waitTime = to.departureSeconds - from.departureSeconds;
-
                 if (waitTime > 0 && waitTime <= 3600) {
                     graph.computeIfAbsent(from.stopId, k -> new ArrayList<>())
                             .add(new Edge(from.stopId, to.stopId, waitTime, ""));
                 }
             }
         }
-        // ✅ Statistiques
-        int totalEdges = graph.values().stream().mapToInt(List::size).sum();
-        addWalkingEdges(50); // ← tu peux augmenter à 150 ou 300 si besoin
 
-
-    }
-
-
-    private static int parseTimeToSeconds(String time) {
-        String[] parts = time.split(":");
-        int h = Integer.parseInt(parts[0]);
-        int m = Integer.parseInt(parts[1]);
-        int s = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
-        return h * 3600 + m * 60 + s;
+        addWalkingEdges(50);
     }
 
     public Integer findNextAvailableTime(String stopId, int afterTime) {
@@ -334,7 +194,6 @@ public class TransportNetwork {
         Collections.reverse(path);
 
         System.out.println("\n🧭 Itinéraire détaillé :");
-
         for (int i = 0; i < path.size(); i++) {
             String stopId = path.get(i);
             Stop stop = stops.get(stopId);
@@ -343,7 +202,6 @@ public class TransportNetwork {
             String timeFormatted = String.format("%02dh%02d", timeInSec / 3600, (timeInSec % 3600) / 60);
 
             System.out.print("🅿️  " + stopName + " (" + stopId + ") à " + timeFormatted);
-
             if (i < path.size() - 1) {
                 int nextTime = distances.get(path.get(i + 1));
                 int duration = (nextTime - timeInSec) / 60;
@@ -357,10 +215,6 @@ public class TransportNetwork {
         System.out.println("\n🕒 Durée totale estimée : " + totalDuration + " minutes");
     }
 
-
-    public Map<String, Stop> getStops() {
-        return this.stops;
-    }
     public static class PathResult {
         String destinationStop;
         Map<String, String> previous;
@@ -375,14 +229,11 @@ public class TransportNetwork {
         }
     }
 
-
-    public PathResult  findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
-        int departureTime = parseTimeToSeconds(departureTimeStr);
-        PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(s -> s.availableTime));
+    public PathResult findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
+        int departureTime = Utils.parseTimeToSeconds(departureTimeStr);
+        PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(StopInfo::getAvailableTime));
         Map<String, Integer> distances = new HashMap<>();
         Map<String, String> previous = new HashMap<>();
-
-
 
         Integer startAvailable = findNextAvailableTime(startStopId, departureTime);
         if (startAvailable == null) {
@@ -393,22 +244,14 @@ public class TransportNetwork {
         queue.add(new StopInfo(startStopId, startAvailable));
         distances.put(startStopId, startAvailable);
 
-        int nodesExplored = 0;
-
         while (!queue.isEmpty()) {
             StopInfo current = queue.poll();
             String currentStop = current.stopId;
             int currentTime = current.availableTime;
-            nodesExplored++;
-
-            if (!stops.containsKey(currentStop)) {
-                System.out.println("⚠️ Stop ID inconnu dans stops : " + currentStop);
-            }
 
             if (currentStop.equals(endStopId)) {
                 int totalDuration = (distances.get(currentStop) - distances.get(startStopId)) / 60;
                 return new PathResult(currentStop, previous, distances, totalDuration);
-
             }
 
             List<Edge> neighbors = graph.getOrDefault(currentStop, Collections.emptyList());
@@ -439,45 +282,29 @@ public class TransportNetwork {
         return result;
     }
 
-
-
-
-
-
     public void test(String startStopName, String endStopName, String departureTimeStr) {
         List<String> startIds = getAllStopIdsByName(startStopName);
         List<String> endIds = getAllStopIdsByName(endStopName);
-
 
         if (startIds.isEmpty() || endIds.isEmpty()) {
             System.out.println("❌ Aucun arrêt valide trouvé.");
             return;
         }
 
-        int tested = 0;
-        int successful = 0;
         int bestDuration = Integer.MAX_VALUE;
         PathResult bestPath = null;
 
         for (String sid : startIds) {
             for (String eid : endIds) {
                 if (sid.equals(eid)) continue;
-                tested++;
 
-                Integer available = findNextAvailableTime(sid, parseTimeToSeconds(departureTimeStr));
-                if (available != null) {
-                    PathResult result = findShortestPathHybrid(sid, eid, departureTimeStr);
-                    if (result != null) {
-                        successful++;
-                        if (result.totalDuration < bestDuration) {
-                            bestDuration = result.totalDuration;
-                            bestPath = result;
-                        }
-                    }
+                PathResult result = findShortestPathHybrid(sid, eid, departureTimeStr);
+                if (result != null && result.totalDuration < bestDuration) {
+                    bestDuration = result.totalDuration;
+                    bestPath = result;
                 }
             }
         }
-
 
         if (bestPath != null) {
             printPath(bestPath.destinationStop, bestPath.previous, bestPath.distances);
@@ -485,56 +312,4 @@ public class TransportNetwork {
             System.out.println("❌ Aucun chemin valide trouvé.");
         }
     }
-
-
-
-
-
-    public static void main(String[] args) {
-        long startTime = System.currentTimeMillis();
-
-        TransportNetwork network = new TransportNetwork();
-        try {
-            network.loadStops("GTFS");
-            network.loadRoutes("GTFS");
-            network.loadTrips("GTFS");
-            network.loadStopTimes("GTFS");
-
-            //System.out.println("Nombre stops : " + network.stops.size());
-            //System.out.println("Nombre de routes : " + network.routes.size());
-            //System.out.println("Nombre de trips : " + network.trips.size());
-            //System.out.println("Nombre stoptime programmés : " + network.stopTimes.size());
-
-            network.buildGraphHybrid();
-
-            System.out.println("Chargement et construction du graphe terminé !");
-
-
-            //network.test("MICHEL-ANGE", "SCHUMAN", "04:29:00");
-            //network.test("MEISER", "DA VINCI", "12:29:00");
-            //network.test("TRONE", "SCHUMAN", "12:29:00");
-
-            network.test("Alveringem Doornboom", "Aubange", "10:30:00");
-
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        long endTime = System.currentTimeMillis();
-        System.out.println("Temps d'exécution total : " + (endTime - startTime) + " ms");
-    }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
