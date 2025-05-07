@@ -18,72 +18,96 @@ public class TransportNetwork {
     public void loadStops(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stops.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
-                try {
-                    Stop stop = new Stop(parts[0], parts[1], Double.parseDouble(parts[2]), Double.parseDouble(parts[3]));
+            try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stops.csv"))) {
+                reader.readLine(); // skip header
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split(",", -1);
+                    if (parts.length < 4) continue;
+
+                    double lat, lon;
+                    try {
+                        lat = Double.parseDouble(parts[2]);
+                        lon = Double.parseDouble(parts[3]);
+                    } catch (NumberFormatException e) {
+                        continue; // skip invalid coordinates
+                    }
+
+                    Stop stop = new Stop(parts[0], parts[1], lat, lon);
                     stops.put(stop.id, stop);
-                } catch (Exception ignored) {}
+                }
             }
-            reader.close();
         }
     }
+
 
     public void loadRoutes(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/routes.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
-                Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
-                routes.put(String.valueOf(route.id.hashCode()), route);
+            try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/routes.csv"))) {
+                reader.readLine();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split(",", -1);
+                    if (parts.length < 4) continue;
+
+                    Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
+                    routes.put(String.valueOf(route.id.hashCode()), route);
+                }
             }
-            reader.close();
         }
     }
+
 
     public void loadTrips(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/trips.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 2) continue;
-                Trip trip = new Trip(parts[0], parts[1]);
-                trips.put(String.valueOf(trip.id.hashCode()), trip);
+            try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/trips.csv"))) {
+                reader.readLine();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split(",", -1);
+                    if (parts.length < 2) continue;
+
+                    Trip trip = new Trip(parts[0], parts[1]);
+                    trips.put(String.valueOf(trip.id.hashCode()), trip);
+                }
             }
-            reader.close();
         }
     }
+
 
     public void loadStopTimes(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
         for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
-                try {
-                    StopTime st = new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3]));
-                    if (!stops.containsKey(st.stopId)) continue;
+            try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"))) {
+                reader.readLine();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split(",", -1);
+                    if (parts.length < 4) continue;
+
+                    String tripId = parts[0];
+                    String stopId = parts[2];
+                    String depTime = parts[1];
+                    int seq;
+
+                    try {
+                        seq = Integer.parseInt(parts[3]);
+                    } catch (NumberFormatException e) {
+                        continue;
+                    }
+
+                    if (!stops.containsKey(stopId)) continue;
+
+                    StopTime st = new StopTime(tripId, stopId, depTime, seq);
                     stopTimes.add(st);
-                    horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st);
-                } catch (Exception ignored) {}
+                    horairesParArret.computeIfAbsent(stopId, k -> new ArrayList<>()).add(st);
+                }
             }
-            reader.close();
         }
     }
+
 
     public void addWalkingEdges(double maxDistanceMeters) {
         final double DEG_LAT_PER_METER = 1.0 / 111320.0;
@@ -169,17 +193,20 @@ public class TransportNetwork {
             tripsGrouped.computeIfAbsent(st.tripId, k -> new ArrayList<>()).add(st);
         }
 
-        for (List<StopTime> tripStopTimes : tripsGrouped.values()) {
-            tripStopTimes.sort(Comparator.comparingInt(st -> st.stopSequence));
-            for (int i = 0; i < tripStopTimes.size() - 1; i++) {
-                StopTime current = tripStopTimes.get(i);
-                StopTime next = tripStopTimes.get(i + 1);
-                int travelTime = next.departureSeconds - current.departureSeconds;
+        for (List<StopTime> tripStops : tripsGrouped.values()) {
+            if (tripStops.size() < 2) continue;
+
+            tripStops.sort(Comparator.comparingInt(st -> st.stopSequence));
+            for (int i = 0; i < tripStops.size() - 1; i++) {
+                StopTime from = tripStops.get(i);
+                StopTime to = tripStops.get(i + 1);
+                int travelTime = to.departureSeconds - from.departureSeconds;
+
                 if (travelTime >= 0 && travelTime <= 3600) {
-                    Trip trip = trips.get(String.valueOf(current.tripId.hashCode()));
+                    Trip trip = trips.get(String.valueOf(from.tripId.hashCode()));
                     if (trip != null) {
-                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>())
-                                .add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
+                        graph.computeIfAbsent(from.stopId, k -> new ArrayList<>())
+                                .add(new Edge(from.stopId, to.stopId, travelTime, trip.routeId));
                     }
                 }
             }
@@ -187,13 +214,11 @@ public class TransportNetwork {
 
         for (List<StopTime> horaires : horairesParArret.values()) {
             horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
-        }
-
-        for (List<StopTime> horaires : horairesParArret.values()) {
             for (int i = 0; i < horaires.size() - 1; i++) {
                 StopTime from = horaires.get(i);
                 StopTime to = horaires.get(i + 1);
                 int waitTime = to.departureSeconds - from.departureSeconds;
+
                 if (waitTime > 0 && waitTime <= 3600) {
                     graph.computeIfAbsent(from.stopId, k -> new ArrayList<>())
                             .add(new Edge(from.stopId, to.stopId, waitTime, ""));
@@ -201,8 +226,9 @@ public class TransportNetwork {
             }
         }
 
-        addWalkingEdges(50);
+        addWalkingEdges(50); // ⚠️ Ajustable
     }
+
 
     public Integer findNextAvailableTime(String stopId, int afterTime) {
         List<StopTime> horaires = horairesParArret.get(stopId);
