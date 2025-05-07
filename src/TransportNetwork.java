@@ -15,73 +15,52 @@ public class TransportNetwork {
         return line.split(",", -1);
     }
 
-    public void loadStops(String baseFolderPath) throws IOException {
-        String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
-        for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stops.csv"));
-            reader.readLine();
+
+    public void loadFile(String baseFolderPath, String agency, String fileName) throws IOException {
+        String filePath = baseFolderPath + "/" + agency + "/" + fileName;
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
+            reader.readLine(); // Skip header
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
                 try {
-                    Stop stop = new Stop(parts[0], parts[1], Double.parseDouble(parts[2]), Double.parseDouble(parts[3]));
-                    stops.put(stop.id, stop);
-                } catch (Exception ignored) {}
+                    switch (fileName) {
+                        case "stops.csv" -> {
+                            if (parts.length >= 4) {
+                                Stop stop = new Stop(parts[0].trim(), parts[1].trim(),
+                                        Double.parseDouble(parts[2].trim()),
+                                        Double.parseDouble(parts[3].trim()));
+                                stops.put(stop.id, stop);
+                            }
+                        }
+                        case "routes.csv" -> {
+                            if (parts.length >= 4) {
+                                Route route = new Route(parts[0].trim(), parts[1].trim(),
+                                        parts[2].trim(), parts[3].trim());
+                                routes.put(String.valueOf(route.id.hashCode()), route);
+                            }
+                        }
+                        case "trips.csv" -> {
+                            if (parts.length >= 2) {
+                                Trip trip = new Trip(parts[0].trim(), parts[1].trim());
+                                trips.put(String.valueOf(trip.id.hashCode()), trip);
+                            }
+                        }
+                        case "stop_times.csv" -> {
+                            if (parts.length >= 4) {
+                                StopTime st = new StopTime(parts[0].trim(), parts[2].trim(),
+                                        parts[1].trim(), Integer.parseInt(parts[3].trim()));
+                                if (!stops.containsKey(st.stopId)) continue;
+                                stopTimes.add(st);
+                                horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st);
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    //System.out.println("⚠️ Invalid line in " + fileName + ": " + line);
+                }
             }
-            reader.close();
-        }
-    }
-
-    public void loadRoutes(String baseFolderPath) throws IOException {
-        String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
-        for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/routes.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
-                Route route = new Route(parts[0], parts[1], parts[2], parts[3]);
-                routes.put(String.valueOf(route.id.hashCode()), route);
-            }
-            reader.close();
-        }
-    }
-
-    public void loadTrips(String baseFolderPath) throws IOException {
-        String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
-        for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/trips.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 2) continue;
-                Trip trip = new Trip(parts[0], parts[1]);
-                trips.put(String.valueOf(trip.id.hashCode()), trip);
-            }
-            reader.close();
-        }
-    }
-
-    public void loadStopTimes(String baseFolderPath) throws IOException {
-        String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
-        for (String agency : agencies) {
-            BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"));
-            reader.readLine();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] parts = fastSplit(line);
-                if (parts.length < 4) continue;
-                try {
-                    StopTime st = new StopTime(parts[0], parts[2], parts[1], Integer.parseInt(parts[3]));
-                    if (!stops.containsKey(st.stopId)) continue;
-                    stopTimes.add(st);
-                    horairesParArret.computeIfAbsent(st.stopId, k -> new ArrayList<>()).add(st);
-                } catch (Exception ignored) {}
-            }
-            reader.close();
         }
     }
 
