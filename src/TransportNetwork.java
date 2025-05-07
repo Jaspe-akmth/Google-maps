@@ -1,5 +1,9 @@
 import java.util.*;
 import java.io.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class TransportNetwork {
 
@@ -79,31 +83,61 @@ public class TransportNetwork {
 
     public void loadStopTimes(String baseFolderPath) throws IOException {
         String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
+        Set<String> knownStops = new HashSet<>(stops.keySet());
+
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        List<Future<Void>> futures = new ArrayList<>();
+
         for (String agency : agencies) {
-            try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"))) {
-                reader.readLine();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String[] parts = line.split(",", -1);
-                    if (parts.length < 4) continue;
+            Future<Void> future = executor.submit(() -> {
+                try (BufferedReader reader = new BufferedReader(new FileReader(baseFolderPath + "/" + agency + "/stop_times.csv"))) {
+                    reader.readLine(); // skip header
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        String[] parts = line.split(",", -1);
+                        if (parts.length < 4) continue;
 
-                    String tripId = parts[0];
-                    String stopId = parts[2];
-                    String depTime = parts[1];
-                    int seq;
+                        String tripId = parts[0];
+                        String stopId = parts[2];
+                        String departureTime = parts[1];
 
-                    try {
-                        seq = Integer.parseInt(parts[3]);
-                    } catch (NumberFormatException e) {
-                        continue;
+                        if (!knownStops.contains(stopId)) continue;
+
+                        int stopSequence;
+                        try {
+                            stopSequence = Integer.parseInt(parts[3]);
+                        } catch (NumberFormatException e) {
+                            continue;
+                        }
+
+                        StopTime st = new StopTime(tripId, stopId, departureTime, stopSequence);
+
+                        synchronized (stopTimes) {
+                            stopTimes.add(st);
+                        }
+
+                        synchronized (horairesParArret) {
+                            horairesParArret.computeIfAbsent(stopId, k -> new ArrayList<>()).add(st);
+                        }
                     }
+                } catch (IOException ignored) {}
+                return null;
+            });
+            futures.add(future);
+        }
 
-                    if (!stops.containsKey(stopId)) continue;
+        executor.shutdown();
+        try {
+            executor.awaitTermination(10, TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
 
-                    StopTime st = new StopTime(tripId, stopId, depTime, seq);
-                    stopTimes.add(st);
-                    horairesParArret.computeIfAbsent(stopId, k -> new ArrayList<>()).add(st);
-                }
+        for (Future<Void> f : futures) {
+            try {
+                f.get();
+            } catch (Exception e) {
+                e.printStackTrace();
             }
         }
     }
@@ -188,18 +222,22 @@ public class TransportNetwork {
     }
 
     public void buildGraphHybrid() {
-        Map<String, List<StopTime>> tripsGrouped = new HashMap<>();
+        // Nouveau : on regroupe les StopTime par tripId, triés automatiquement par stopSequence
+        Map<String, TreeMap<Integer, StopTime>> tripsGrouped = new HashMap<>();
+
         for (StopTime st : stopTimes) {
-            tripsGrouped.computeIfAbsent(st.tripId, k -> new ArrayList<>()).add(st);
+            tripsGrouped
+                    .computeIfAbsent(st.tripId, k -> new TreeMap<>())
+                    .put(st.stopSequence, st);
         }
 
-        for (List<StopTime> tripStops : tripsGrouped.values()) {
-            if (tripStops.size() < 2) continue;
+        // Parcours de chaque trip (déjà trié par stopSequence grâce à TreeMap)
+        for (TreeMap<Integer, StopTime> tripStops : tripsGrouped.values()) {
+            List<StopTime> orderedStops = new ArrayList<>(tripStops.values());
 
-            tripStops.sort(Comparator.comparingInt(st -> st.stopSequence));
-            for (int i = 0; i < tripStops.size() - 1; i++) {
-                StopTime from = tripStops.get(i);
-                StopTime to = tripStops.get(i + 1);
+            for (int i = 0; i < orderedStops.size() - 1; i++) {
+                StopTime from = orderedStops.get(i);
+                StopTime to = orderedStops.get(i + 1);
                 int travelTime = to.departureSeconds - from.departureSeconds;
 
                 if (travelTime >= 0 && travelTime <= 3600) {
@@ -212,6 +250,7 @@ public class TransportNetwork {
             }
         }
 
+        // Optimisation : tri une seule fois des horaires par stopId
         for (List<StopTime> horaires : horairesParArret.values()) {
             horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
             for (int i = 0; i < horaires.size() - 1; i++) {
@@ -226,7 +265,8 @@ public class TransportNetwork {
             }
         }
 
-        addWalkingEdges(50); // ⚠️ Ajustable
+        // Arêtes de marche
+        addWalkingEdges(50);
     }
 
 
