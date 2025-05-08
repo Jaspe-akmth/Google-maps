@@ -177,45 +177,88 @@ public class TransportNetwork {
         return x + "_" + y;
     }
 
-    public void buildGraphHybrid() {
-        Map<String, List<StopTime>> tripsGrouped = new HashMap<>();
-        for (StopTime st : stopTimes) {
-            tripsGrouped.computeIfAbsent(st.tripId, k -> new ArrayList<>()).add(st);
-        }
 
-        for (List<StopTime> tripStopTimes : tripsGrouped.values()) {
+    public void buildGraphHybrid() {
+        long startTime = System.currentTimeMillis();
+
+        // 1. Group stop times by trip ID, using concurrent collection
+        Map<String, List<StopTime>> tripsGrouped = new ConcurrentHashMap<>(stopTimes.size() / 10);
+
+        stopTimes.parallelStream().forEach(st -> {
+            tripsGrouped.computeIfAbsent(st.tripId, k ->
+                    Collections.synchronizedList(new ArrayList<>(20))).add(st);
+        });
+        System.out.println("⏱️ Grouping trips completed in " + (System.currentTimeMillis() - startTime) + " ms");
+
+        // 2. Create local graph for thread-safe construction
+        Map<String, List<Edge>> localGraph = new ConcurrentHashMap<>(stops.size());
+
+        // 3. Process trip edges in parallel
+        long tripEdgesStart = System.currentTimeMillis();
+        tripsGrouped.entrySet().parallelStream().forEach(entry -> {
+            List<StopTime> tripStopTimes = entry.getValue();
+            // Sort each trip's stop times by sequence
             tripStopTimes.sort(Comparator.comparingInt(st -> st.stopSequence));
+
             for (int i = 0; i < tripStopTimes.size() - 1; i++) {
                 StopTime current = tripStopTimes.get(i);
                 StopTime next = tripStopTimes.get(i + 1);
                 int travelTime = next.departureSeconds - current.departureSeconds;
-                if (travelTime >= 0 && travelTime <= 3600) {
+
+                if (travelTime >= 0 && travelTime <= 1800) {
                     Trip trip = trips.get(String.valueOf(current.tripId.hashCode()));
                     if (trip != null) {
-                        graph.computeIfAbsent(current.stopId, k -> new ArrayList<>())
-                                .add(new Edge(current.stopId, next.stopId, travelTime, trip.routeId));
+                        synchronized (localGraph) {
+                            List<Edge> edges = localGraph.computeIfAbsent(current.stopId,
+                                    k -> Collections.synchronizedList(new ArrayList<>()));
+
+                            Edge edge = new Edge(current.stopId, next.stopId, travelTime, trip.routeId);
+                            edges.add(edge);
+                        }
                     }
                 }
             }
-        }
+        });
+        System.out.println("⏱️ Trip edges added in " + (System.currentTimeMillis() - tripEdgesStart) + " ms");
 
-        for (List<StopTime> horaires : horairesParArret.values()) {
-            horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
-        }
+        // 4. Sort schedule times by departure time
+        long horairesSortStart = System.currentTimeMillis();
+        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+            entry.getValue().sort(Comparator.comparingInt(st -> st.departureSeconds));
+        });
+        System.out.println("⏱️ Horaires sorted in " + (System.currentTimeMillis() - horairesSortStart) + " ms");
 
-        for (List<StopTime> horaires : horairesParArret.values()) {
+        // 5. Add waiting time edges
+        long waitEdgesStart = System.currentTimeMillis();
+        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+            List<StopTime> horaires = entry.getValue();
             for (int i = 0; i < horaires.size() - 1; i++) {
                 StopTime from = horaires.get(i);
                 StopTime to = horaires.get(i + 1);
                 int waitTime = to.departureSeconds - from.departureSeconds;
+
                 if (waitTime > 0 && waitTime <= 3600) {
-                    graph.computeIfAbsent(from.stopId, k -> new ArrayList<>())
-                            .add(new Edge(from.stopId, to.stopId, waitTime, ""));
+                    synchronized (localGraph) {
+                        List<Edge> edges = localGraph.computeIfAbsent(from.stopId,
+                                k -> Collections.synchronizedList(new ArrayList<>()));
+
+                        Edge edge = new Edge(from.stopId, to.stopId, waitTime, "");
+                        edges.add(edge);
+                    }
                 }
             }
-        }
+        });
+        System.out.println("⏱️ Wait edges added in " + (System.currentTimeMillis() - waitEdgesStart) + " ms");
 
+        // 6. Set the main graph to our thread-safe constructed graph
+        this.graph = localGraph;
+
+        // 7. Add walking edges
+        long walkEdgesStart = System.currentTimeMillis();
         addWalkingEdges(50);
+        System.out.println("⏱️ Walking edges added in " + (System.currentTimeMillis() - walkEdgesStart) + " ms");
+
+        System.out.println("⏱️ Total buildGraphHybrid() completed in " + (System.currentTimeMillis() - startTime) + " ms");
     }
 
     public Integer findNextAvailableTime(String stopId, int afterTime) {
