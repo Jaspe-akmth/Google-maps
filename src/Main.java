@@ -4,21 +4,36 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) {
-        long startTime = System.currentTimeMillis();
+        long globalStart = System.currentTimeMillis();
 
         TransportNetwork network = new TransportNetwork();
         try {
-            network.loadStops("GTFS");
-            network.loadRoutes("GTFS");
-            network.loadTrips("GTFS");
-            network.loadStopTimes("GTFS");
+            long t;
 
+            t = System.currentTimeMillis();
+            network.loadStops("GTFS");
+            System.out.println("✅ loadStops terminé en " + (System.currentTimeMillis() - t) + " ms");
+
+            t = System.currentTimeMillis();
+            network.loadRoutes("GTFS");
+            System.out.println("✅ loadRoutes terminé en " + (System.currentTimeMillis() - t) + " ms");
+
+            t = System.currentTimeMillis();
+            network.loadTrips("GTFS");
+            System.out.println("✅ loadTrips terminé en " + (System.currentTimeMillis() - t) + " ms");
+
+            t = System.currentTimeMillis();
+            network.loadStopTimes("GTFS");
+            System.out.println("✅ loadStopTimes terminé en " + (System.currentTimeMillis() - t) + " ms");
+
+            t = System.currentTimeMillis();
             network.buildGraphHybrid();
+            System.out.println("✅ buildGraphHybrid terminé en " + (System.currentTimeMillis() - t) + " ms");
 
             System.out.println("✅ Chargement et construction du graphe terminé !");
             System.out.println("📍 Nombre d'arrêts disponibles : " + network.stops.size());
 
-            // Boucle interactive pour requêtes utilisateur
+            // Boucle interactive
             Scanner scanner = new Scanner(System.in);
             while (true) {
                 System.out.println("\n🔎 Entrez une requête (ou tapez 'exit' pour quitter) :");
@@ -39,7 +54,10 @@ public class Main {
                 List<String> toIds = network.getAllStopIdsByName(toStop);
 
                 if (!fromIds.isEmpty() && !toIds.isEmpty()) {
+                    long queryStart = System.currentTimeMillis();
                     network.test(fromStop, toStop, departureTime);
+                    long queryEnd = System.currentTimeMillis();
+                    System.out.println("⏱️ Temps de calcul de l'itinéraire : " + (queryEnd - queryStart) + " ms");
                 } else {
                     System.err.println("❌ Impossible de trouver un ou les deux arrêts !");
                 }
@@ -49,7 +67,7 @@ public class Main {
             e.printStackTrace();
         }
 
-        long endTime = System.currentTimeMillis();
-        System.out.println("\n🕒 Temps d'exécution total : " + (endTime - startTime) + " ms");
+        long globalEnd = System.currentTimeMillis();
+        System.out.println("\n🕒 Temps d'exécution total : " + (globalEnd - globalStart) + " ms");
     }
 }
