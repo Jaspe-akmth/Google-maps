@@ -227,44 +227,34 @@ public class TransportNetwork {
 
         System.out.println("⏱️ Trip edges added in " + (System.currentTimeMillis() - tripEdgesStart) + " ms");
 
-        // 3. Sort schedule times by departure time
+        // 4. Sort schedule times by departure time
         long horairesSortStart = System.currentTimeMillis();
-        horairesParArret.forEach((stopId, times) -> {
-            times.sort(Comparator.comparingInt(st -> st.departureSeconds));
+        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+            entry.getValue().sort(Comparator.comparingInt(st -> st.departureSeconds));
         });
         System.out.println("⏱️ Horaires sorted in " + (System.currentTimeMillis() - horairesSortStart) + " ms");
-
         // 4. Process waiting edges using similar batching approach
+        // 5. Add waiting time edges
         long waitEdgesStart = System.currentTimeMillis();
+        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+            List<StopTime> horaires = entry.getValue();
+            for (int i = 0; i < horaires.size() - 1; i++) {
+                StopTime from = horaires.get(i);
+                StopTime to = horaires.get(i + 1);
+                int waitTime = to.departureSeconds - from.departureSeconds;
 
-        List<Map.Entry<String, List<StopTime>>> waitEntries = new ArrayList<>(horairesParArret.entrySet());
-        int waitBatchSize = Math.max(1, waitEntries.size() / numThreads);
+                if (waitTime > 0 && waitTime <= 3600) {
+                    synchronized (localGraph) {
+                        List<Edge> edges = localGraph.computeIfAbsent(from.stopId,
+                                k -> Collections.synchronizedList(new ArrayList<>()));
 
-        List<List<Map.Entry<String, List<StopTime>>>> waitBatches = new ArrayList<>();
-        for (int i = 0; i < waitEntries.size(); i += waitBatchSize) {
-            waitBatches.add(waitEntries.subList(i, Math.min(i + waitBatchSize, waitEntries.size())));
-        }
-
-        CountDownLatch waitLatch = new CountDownLatch(waitBatches.size());
-        for (List<Map.Entry<String, List<StopTime>>> batch : waitBatches) {
-            Thread thread = new Thread(() -> {
-                try {
-                    processWaitBatch(batch, localGraph);
-                } finally {
-                    waitLatch.countDown();
+                        Edge edge = new Edge(from.stopId, to.stopId, waitTime, "");
+                        edges.add(edge);
+                    }
                 }
-            });
-            thread.start();
-        }
-
-        try {
-            waitLatch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-
+            }
+        });
         System.out.println("⏱️ Wait edges added in " + (System.currentTimeMillis() - waitEdgesStart) + " ms");
-
         // 5. Set the main graph
         this.graph = localGraph;
 
