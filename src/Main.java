@@ -19,8 +19,8 @@ public class Main {
             System.out.println("⏱️ Graph built in " + (graphEnd - graphStart) + " ms");
 
             //Test
-            String from = "Waterloo";
-            String to = "Luxembourg";
+            String from = "Alveringem Doornboom";
+            String to = "Aubange";
             String time = "10:30:00";
 
             network.test(from, to, time);

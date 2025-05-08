@@ -165,6 +165,49 @@ public class PathFinder {
         }
     }
 
+    private String getStopName(String stopId) {
+        Stop stop = stops.get(stopId);
+        return stop != null ? stop.name : stopId;
+    }
+
+
+    private String formatTime(int seconds) {
+        int h = seconds / 3600;
+        int m = (seconds % 3600) / 60;
+        int s = seconds % 60;
+        return String.format("%02d:%02d:%02d", h, m, s);
+    }
+
+    private String formatLine(String routeId, String transport, String emoji, String from, int startSec, String to, int endSec) {
+        String startTime = formatTime(startSec);
+        String endTime = formatTime(endSec);
+        if ("WALK".equals(transport)) {
+            return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
+        } else {
+            Route route = routeId != null ? routes.getOrDefault(routeId.hashCode() + "", null) : null;
+            String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
+            String vehicle = (route != null) ? route.type.toUpperCase() : "TRANSPORT";
+            String line = (route != null) ? route.shortName : "?";
+            return String.format("Take %s %s %s %s from %s (%s) to %s (%s)", agency, vehicle, line, emoji, from, startTime, to, endTime);
+        }
+    }
+
+
+
+    private String getTransportEmoji(String transport) {
+        if (transport == null) return "❓";
+        switch (transport.toUpperCase()) {
+            case "METRO": return "🚇";
+            case "TRAM": return "🚊";
+            case "BUS": return "🚌";
+            case "TRAIN": return "🚆";
+            case "WALK": return "🚶";
+            default: return "🚍";
+        }
+    }
+
+
+
     public void printPath(String destinationStop, Map<String, String> previous, Map<String, Integer> distances) {
         List<String> path = new ArrayList<>();
         String step = destinationStop;
@@ -198,15 +241,15 @@ public class PathFinder {
 
             String currentRouteId = edgeUsed.routeId;
             String currentTransportType = (currentRouteId == null || currentRouteId.equals("WALK")) ? "WALK" : routes.getOrDefault(currentRouteId.hashCode() + "", new Route("", "", "", "")).type;
-            String emoji = Utils.getTransportEmoji(currentTransportType);
+            String emoji = getTransportEmoji(currentTransportType);
 
             boolean isNewSegment = !Objects.equals(currentRouteId, previousRouteId) || currentRouteId == null;
 
             if (isNewSegment) {
                 if (previousRouteId != null) {
-                    String endStopName = stops.getOrDefault(fromId, new Stop(fromId, fromId, 0, 0)).name;
+                    String endStopName = getStopName(fromId);
                     int endTime = distances.get(fromId);
-                    System.out.println(Utils.formatLine(previousRouteId, previousTransport, emoji, stops.get(startStopId).name, startTime, endStopName, endTime));
+                    System.out.println(formatLine(previousRouteId, previousTransport, emoji, getStopName(startStopId), startTime, endStopName, endTime));
                 }
                 startStopId = fromId;
                 startTime = distances.get(fromId);
@@ -215,11 +258,14 @@ public class PathFinder {
             }
         }
 
+        // Dernier segment
         int endTime = distances.get(destinationStop);
-        String endStopName = stops.getOrDefault(destinationStop, new Stop(destinationStop, destinationStop, 0, 0)).name;
-        System.out.println(Utils.formatLine(previousRouteId, previousTransport, Utils.getTransportEmoji(previousTransport), stops.get(startStopId).name, startTime, endStopName, endTime));
+        String endStopName = getStopName(destinationStop);
+        System.out.println(formatLine(previousRouteId, previousTransport, getTransportEmoji(previousTransport), getStopName(startStopId), startTime, endStopName, endTime));
 
         int totalDuration = (endTime - distances.get(path.get(0))) / 60;
         System.out.println("\n🕒 Durée totale estimée : " + totalDuration + " minutes");
     }
+
+
 }
