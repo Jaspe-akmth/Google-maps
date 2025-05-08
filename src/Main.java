@@ -1,7 +1,3 @@
-import java.io.IOException;
-import java.util.List;
-import java.util.Scanner;
-
 public class Main {
     public static void main(String[] args) {
         long overallStartTime = System.currentTimeMillis();
@@ -12,53 +8,28 @@ public class Main {
             String[] files = {"stops.csv", "routes.csv", "trips.csv", "stop_times.csv"};
             String[] agencies = {"DELIJN", "SNCB", "STIB", "TEC"};
 
-            long loadFilesStartTime = System.currentTimeMillis();
+            long loadStart = System.currentTimeMillis();
             network.loadAllAgencies("GTFS", agencies, files);
-            long loadFilesEndTime = System.currentTimeMillis();
-            System.out.println("⏱️ Files loaded in " + (loadFilesEndTime - loadFilesStartTime) + " ms");
+            long loadEnd = System.currentTimeMillis();
+            System.out.println("⏱️ Files loaded in " + (loadEnd - loadStart) + " ms");
 
-            long buildGraphStartTime = System.currentTimeMillis();
+            long graphStart = System.currentTimeMillis();
             network.buildGraph();
-            long buildGraphEndTime = System.currentTimeMillis();
-            System.out.println("⏱️ Graph built in " + (buildGraphEndTime - buildGraphStartTime) + " ms");
+            long graphEnd = System.currentTimeMillis();
+            System.out.println("⏱️ Graph built in " + (graphEnd - graphStart) + " ms");
 
-            System.out.println("✅ Chargement et construction du graphe terminé !");
-            System.out.println("📍 Nombre d'arrêts disponibles : " + network.stops.size());
+            //Test
+            String from = "Waterloo";
+            String to = "Luxembourg";
+            String time = "10:30:00";
 
-            Scanner scanner = new Scanner(System.in);
-            while (true) {
-                System.out.println("\n🔎 Entrez une requête (ou tapez 'exit' pour quitter) :");
+            network.test(from, to, time);
 
-                System.out.print("Départ : ");
-                String fromStop = scanner.nextLine().trim();
-                if (fromStop.equalsIgnoreCase("exit")) break;
-
-                System.out.print("Destination : ");
-                String toStop = scanner.nextLine().trim();
-                if (toStop.equalsIgnoreCase("exit")) break;
-
-                System.out.print("Heure de départ (HH:MM:SS) : ");
-                String departureTime = scanner.nextLine().trim();
-                if (departureTime.equalsIgnoreCase("exit")) break;
-
-                List<String> fromIds = network.getAllStopIdsByName(fromStop);
-                List<String> toIds = network.getAllStopIdsByName(toStop);
-
-                if (!fromIds.isEmpty() && !toIds.isEmpty()) {
-                    long pathTestStartTime = System.currentTimeMillis();
-                    network.test(fromStop, toStop, departureTime);
-                    long pathTestEndTime = System.currentTimeMillis();
-                    System.out.println("⏱️ Recherche effectuée en " + (pathTestEndTime - pathTestStartTime) + " ms");
-                } else {
-                    System.err.println("❌ Impossible de trouver un ou les deux arrêts !");
-                }
-            }
-
-        } catch (IOException e) {
+        } catch (Exception e) {
             e.printStackTrace();
         }
 
         long overallEndTime = System.currentTimeMillis();
-        System.out.println("⏱️ Temps total d'exécution : " + (overallEndTime - overallStartTime) + " ms");
+        System.out.println("⏱️ Total execution time: " + (overallEndTime - overallStartTime) + " ms");
     }
 }
