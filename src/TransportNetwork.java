@@ -5,6 +5,13 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 
 
@@ -233,35 +240,28 @@ public class TransportNetwork {
             entry.getValue().sort(Comparator.comparingInt(st -> st.departureSeconds));
         });
         System.out.println("⏱️ Horaires sorted in " + (System.currentTimeMillis() - horairesSortStart) + " ms");
+
         // 4. Process waiting edges using similar batching approach
+        // 5. Add waiting time edges
         long waitEdgesStart = System.currentTimeMillis();
+        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+            List<StopTime> horaires = entry.getValue();
+            for (int i = 0; i < horaires.size() - 1; i++) {
+                StopTime from = horaires.get(i);
+                StopTime to = horaires.get(i + 1);
+                int waitTime = to.departureSeconds - from.departureSeconds;
 
-        List<Map.Entry<String, List<StopTime>>> waitEntries = new ArrayList<>(horairesParArret.entrySet());
-        int waitBatchSize = Math.max(1, waitEntries.size() / numThreads);
+                if (waitTime > 0 && waitTime <= 3600) {
+                    synchronized (localGraph) {
+                        List<Edge> edges = localGraph.computeIfAbsent(from.stopId,
+                                k -> Collections.synchronizedList(new ArrayList<>()));
 
-        List<List<Map.Entry<String, List<StopTime>>>> waitBatches = new ArrayList<>();
-        for (int i = 0; i < waitEntries.size(); i += waitBatchSize) {
-            waitBatches.add(waitEntries.subList(i, Math.min(i + waitBatchSize, waitEntries.size())));
-        }
-
-        CountDownLatch waitLatch = new CountDownLatch(waitBatches.size());
-        for (List<Map.Entry<String, List<StopTime>>> batch : waitBatches) {
-            Thread thread = new Thread(() -> {
-                try {
-                    processWaitBatch(batch, localGraph);
-                } finally {
-                    waitLatch.countDown();
+                        Edge edge = new Edge(from.stopId, to.stopId, waitTime, "");
+                        edges.add(edge);
+                    }
                 }
-            });
-            thread.start();
-        }
-
-        try {
-            waitLatch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-
+            }
+        });
         System.out.println("⏱️ Wait edges added in " + (System.currentTimeMillis() - waitEdgesStart) + " ms");
 
         // 5. Set the main graph
@@ -398,17 +398,22 @@ public class TransportNetwork {
         }
     }
 
+    private final Map<String, Map<Integer, Integer>> nextTimeMemo = new ConcurrentHashMap<>();
+
+    private Integer memoizedNextAvailable(String stopId, int afterTime) {
+        return nextTimeMemo
+                .computeIfAbsent(stopId, k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(afterTime, t -> findNextAvailableTime(stopId, t));
+    }
+
     public PathResult findShortestPathHybrid(String startStopId, String endStopId, String departureTimeStr) {
         int departureTime = Utils.parseTimeToSeconds(departureTimeStr);
         PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(StopInfo::getAvailableTime));
         Map<String, Integer> distances = new HashMap<>();
         Map<String, String> previous = new HashMap<>();
 
-        Integer startAvailable = findNextAvailableTime(startStopId, departureTime);
-        if (startAvailable == null) {
-            System.out.println("Pas de départ disponible à " + startStopId);
-            return null;
-        }
+        Integer startAvailable = memoizedNextAvailable(startStopId, departureTime);
+        if (startAvailable == null) return null;
 
         queue.add(new StopInfo(startStopId, startAvailable));
         distances.put(startStopId, startAvailable);
@@ -423,15 +428,14 @@ public class TransportNetwork {
                 return new PathResult(currentStop, previous, distances, totalDuration);
             }
 
-            List<Edge> neighbors = graph.getOrDefault(currentStop, Collections.emptyList());
-            for (Edge edge : neighbors) {
-                Integer nextAvailable = findNextAvailableTime(edge.toStopId, currentTime + edge.travelTime);
-                if (nextAvailable != null) {
-                    if (!distances.containsKey(edge.toStopId) || nextAvailable < distances.get(edge.toStopId)) {
-                        distances.put(edge.toStopId, nextAvailable);
-                        previous.put(edge.toStopId, currentStop);
-                        queue.add(new StopInfo(edge.toStopId, nextAvailable));
-                    }
+            for (Edge edge : graph.getOrDefault(currentStop, Collections.emptyList())) {
+                int candidateTime = currentTime + edge.travelTime;
+                Integer nextAvailable = memoizedNextAvailable(edge.toStopId, candidateTime);
+
+                if (nextAvailable != null && (!distances.containsKey(edge.toStopId) || nextAvailable < distances.get(edge.toStopId))) {
+                    distances.put(edge.toStopId, nextAvailable);
+                    previous.put(edge.toStopId, currentStop);
+                    queue.add(new StopInfo(edge.toStopId, nextAvailable));
                 }
             }
         }
@@ -450,7 +454,6 @@ public class TransportNetwork {
         }
         return result;
     }
-
     public void test(String startStopName, String endStopName, String departureTimeStr) {
         List<String> startIds = getAllStopIdsByName(startStopName);
         List<String> endIds = getAllStopIdsByName(endStopName);
@@ -460,25 +463,60 @@ public class TransportNetwork {
             return;
         }
 
-        int bestDuration = Integer.MAX_VALUE;
-        PathResult bestPath = null;
+        ExecutorService executor = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
+        List<Callable<Void>> tasks = new ArrayList<>();
+        AtomicInteger bestDuration = new AtomicInteger(Integer.MAX_VALUE);
+        AtomicReference<PathResult> bestPath = new AtomicReference<>();
+        AtomicInteger totalTests = new AtomicInteger(0);
+        long globalStart = System.currentTimeMillis();
 
         for (String sid : startIds) {
             for (String eid : endIds) {
                 if (sid.equals(eid)) continue;
 
-                PathResult result = findShortestPathHybrid(sid, eid, departureTimeStr);
-                if (result != null && result.totalDuration < bestDuration) {
-                    bestDuration = result.totalDuration;
-                    bestPath = result;
-                }
+                String source = sid;
+                String target = eid;
+
+                tasks.add(() -> {
+                    long startTime = System.currentTimeMillis();
+                    PathResult result = findShortestPathHybrid(source, target, departureTimeStr);
+                    long elapsed = System.currentTimeMillis() - startTime;
+
+                    totalTests.incrementAndGet();
+
+                    if (result != null) {
+                        System.out.println("✅ " + source + " → " + target + " : " + result.totalDuration + " min [" + elapsed + " ms]");
+                        synchronized (bestPath) {
+                            if (result.totalDuration < bestDuration.get()) {
+                                bestDuration.set(result.totalDuration);
+                                bestPath.set(result);
+                            }
+                        }
+                    } else {
+                        System.out.println("❌ " + source + " → " + target + " : chemin introuvable [" + elapsed + " ms]");
+                    }
+
+                    return null;
+                });
             }
         }
 
-        if (bestPath != null) {
-            printPath(bestPath.destinationStop, bestPath.previous, bestPath.distances);
+        try {
+            executor.invokeAll(tasks);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            executor.shutdown();
+        }
+
+        System.out.println("📝 " + totalTests.get() + " chemins testés en " + (System.currentTimeMillis() - globalStart) + " ms");
+
+        if (bestPath.get() != null) {
+            printPath(bestPath.get().destinationStop, bestPath.get().previous, bestPath.get().distances);
         } else {
             System.out.println("❌ Aucun chemin valide trouvé.");
         }
     }
+
+
 }
