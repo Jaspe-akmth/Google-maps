@@ -17,4 +17,36 @@ public class Utils {
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return R * c;
     }
+
+    public static String formatTime(int seconds) {
+        int h = seconds / 3600;
+        int m = (seconds % 3600) / 60;
+        int s = seconds % 60;
+        return String.format("%02d:%02d:%02d", h, m, s);
+    }
+
+    public static String formatLine(String routeId, String transport, String emoji, String from, int startSec, String to, int endSec) {
+        String startTime = formatTime(startSec);
+        String endTime = formatTime(endSec);
+        if ("WALK".equals(transport)) {
+            return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
+        } else {
+            String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
+            String vehicle = transport != null ? transport.toUpperCase() : "TRANSPORT";
+            String line = "?";
+            return String.format("Take %s %s %s %s from %s (%s) to %s (%s)", agency, vehicle, line, emoji, from, startTime, to, endTime);
+        }
+    }
+
+    public static String getTransportEmoji(String transport) {
+        if (transport == null) return "❓";
+        return switch (transport.toUpperCase()) {
+            case "METRO" -> "🚇";
+            case "TRAM" -> "🚊";
+            case "BUS" -> "🚌";
+            case "TRAIN" -> "🚆";
+            case "WALK" -> "🚶";
+            default -> "🚍";
+        };
+    }
 }
