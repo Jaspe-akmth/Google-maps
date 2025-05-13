@@ -84,7 +84,6 @@ public class PathFinder {
     }
 
 
-    private final Map<String, Integer> retryCounter = new ConcurrentHashMap<>();
 
     private Integer memoizedNextAvailable(String stopId, int afterTime) {
         return nextTimeMemo
