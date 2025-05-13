@@ -24,6 +24,7 @@ public class Main {
             //Test
             String from = "tubize";
             String to = "Brussels Airport-Zaventem";
+
             String time = "10:30:00";
 
             network.test(from, to, time);
