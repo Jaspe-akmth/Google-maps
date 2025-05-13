@@ -84,41 +84,13 @@ public class PathFinder {
     }
 
 
-    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
-    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
     private final Map<String, Integer> retryCounter = new ConcurrentHashMap<>();
-
-    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
-
-    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
-
-    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
 
     private Integer memoizedNextAvailable(String stopId, int afterTime) {
         return nextTimeMemo
                 .computeIfAbsent(stopId, k -> new ConcurrentHashMap<>())
                 .computeIfAbsent(afterTime, t -> findNextAvailableTime(stopId, t));
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
