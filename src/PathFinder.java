@@ -95,70 +95,12 @@ public class PathFinder {
     // Ajout d'un compteur de tentatives pour éviter les boucles infinies
 
     private Integer memoizedNextAvailable(String stopId, int afterTime) {
-        Map<Integer, Integer> cacheForStop = nextTimeMemo.computeIfAbsent(stopId, k -> new ConcurrentHashMap<>());
-        Integer cachedTime = cacheForStop.get(afterTime);
-
-        // 🔄 Incrémentation du compteur
-        retryCounter.put(stopId, retryCounter.getOrDefault(stopId, 0) + 1);
-
-        // 🚫 Si on dépasse 5 tentatives sur le même arrêt, on force le recalcul
-        if (retryCounter.get(stopId) > 5) {
-            System.out.println("⚠️ [FORCE RECALCUL] Trop de tentatives sur " + stopId + ". Recalcul forcé.");
-            cacheForStop.clear(); // 🔥 On vide complètement le cache pour cet arrêt
-            retryCounter.put(stopId, 0); // On réinitialise le compteur
-
-            Integer recalculatedTime = findNextAvailableTime(stopId, afterTime);
-
-            if (recalculatedTime != null) {
-                int recalculatedDifference = recalculatedTime - afterTime;
-
-                // ✅ On accepte les horaires entre 5 et 15 minutes
-                if (recalculatedDifference >= 300 && recalculatedDifference <= 900) {
-                    cacheForStop.put(afterTime, recalculatedTime);
-                    System.out.println("🔄 [RECALCUL] Nouveau départ trouvé pour " + stopId + " : " + secondsToTimeFormat(recalculatedTime));
-                    return recalculatedTime;
-                } else {
-                    System.out.println("❌ [RECALCUL REJETÉ] Départ trop proche ou trop loin pour " + stopId);
-                }
-            }
-            return null;
-        }
-
-        if (cachedTime != null) {
-            int difference = cachedTime - afterTime;
-
-            // 🚨 Vérification stricte
-            if (difference < 300 || difference > 900) {
-                System.out.println("🚫 [CACHE INVALIDATION] Départ invalide pour " + stopId + ", recalcul nécessaire.");
-                cacheForStop.remove(afterTime); // 🔥 Supprimer définitivement si le recalcul échoue
-                retryCounter.put(stopId, 0);  // 🔄 Réinitialisation du compteur
-                return null;
-            } else {
-                System.out.println("✅ [CACHE HIT] " + stopId);
-                return cachedTime;
-            }
-        }
-
-        // 🔍 Log minimal lors de l'arrivée à l'arrêt
-        System.out.println("⌚ [ARRIVÉE] à l'arrêt " + stopId);
-
-        Integer nextTime = findNextAvailableTime(stopId, afterTime);
-        if (nextTime != null) {
-            int difference = nextTime - afterTime;
-
-            // ✅ On n'insère dans le cache que si le départ respecte l'attente de 5 à 15 minutes (strictement)
-            if (difference >= 300 && difference <= 900) {
-                cacheForStop.put(afterTime, nextTime);
-                System.out.println("✅ [CACHE INSERT] " + stopId);
-            } else {
-                System.out.println("❌ [INSERT REJETÉ] " + stopId + " | Départ trop proche ou trop loin.");
-                cacheForStop.remove(afterTime); // 🔥 Supprimer définitivement si l'insertion échoue
-            }
-        } else {
-            System.out.println("❌ [CACHE MISS] " + stopId + " | Aucun départ trouvé.");
-        }
-        return nextTime;
+        return nextTimeMemo
+                .computeIfAbsent(stopId, k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(afterTime, t -> findNextAvailableTime(stopId, t));
     }
+
+
 
 
 

@@ -23,7 +23,7 @@ public class Main {
 
             //Test
             String from = "tubize";
-            String to = "Brussels Airport-Zaventem";
+            String to = "Forest-Midi";
 
             String time = "10:30:00";
 
