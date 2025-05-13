@@ -54,6 +54,8 @@ public class PathFinder {
             String currentStop = current.stopId;
             int currentTime = current.availableTime;
 
+            System.out.println("🚏 [PATHFINDING] Arrêt actuel : " + currentStop + " | Heure d'arrivée : " + secondsToTimeFormat(currentTime));
+
             if (currentStop.equals(endStopId)) {
                 int totalDuration = (distances.get(currentStop) - distances.get(startStopId)) / 60;
                 return new PathResult(currentStop, previous, distances, totalDuration);
@@ -61,33 +63,172 @@ public class PathFinder {
 
             for (Edge edge : graph.getOrDefault(currentStop, Collections.emptyList())) {
                 int candidateTime = currentTime + edge.travelTime;
+                System.out.println("🔄 [TRAVEL] Vers : " + edge.toStopId + " | Temps de trajet : " + edge.travelTime + " sec | Heure estimée : " + secondsToTimeFormat(candidateTime));
+
                 Integer nextAvailable = memoizedNextAvailable(edge.toStopId, candidateTime);
 
                 if (nextAvailable != null && (!distances.containsKey(edge.toStopId) || nextAvailable < distances.get(edge.toStopId))) {
                     distances.put(edge.toStopId, nextAvailable);
                     previous.put(edge.toStopId, currentStop);
                     queue.add(new StopInfo(edge.toStopId, nextAvailable));
+                    System.out.println("✅ [PATH] Chemin validé vers " + edge.toStopId + " | Heure d'arrivée : " + secondsToTimeFormat(nextAvailable));
+                } else {
+                    System.out.println("❌ [PATH] Aucun départ trouvé vers " + edge.toStopId + " après " + secondsToTimeFormat(candidateTime));
+                }
+            }
+
+
+        }
+
+        return null;
+    }
+
+
+    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
+    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
+    private final Map<String, Integer> retryCounter = new ConcurrentHashMap<>();
+
+    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
+
+    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
+
+    // Ajout d'un compteur de tentatives pour éviter les boucles infinies
+
+    private Integer memoizedNextAvailable(String stopId, int afterTime) {
+        Map<Integer, Integer> cacheForStop = nextTimeMemo.computeIfAbsent(stopId, k -> new ConcurrentHashMap<>());
+        Integer cachedTime = cacheForStop.get(afterTime);
+
+        // 🔄 Incrémentation du compteur
+        retryCounter.put(stopId, retryCounter.getOrDefault(stopId, 0) + 1);
+
+        // 🚫 Si on dépasse 5 tentatives sur le même arrêt, on force le recalcul
+        if (retryCounter.get(stopId) > 5) {
+            System.out.println("⚠️ [FORCE RECALCUL] Trop de tentatives sur " + stopId + ". Recalcul forcé.");
+            cacheForStop.clear(); // 🔥 On vide complètement le cache pour cet arrêt
+            retryCounter.put(stopId, 0); // On réinitialise le compteur
+
+            Integer recalculatedTime = findNextAvailableTime(stopId, afterTime);
+
+            if (recalculatedTime != null) {
+                int recalculatedDifference = recalculatedTime - afterTime;
+
+                // ✅ On accepte les horaires entre 5 et 15 minutes
+                if (recalculatedDifference >= 300 && recalculatedDifference <= 900) {
+                    cacheForStop.put(afterTime, recalculatedTime);
+                    System.out.println("🔄 [RECALCUL] Nouveau départ trouvé pour " + stopId + " : " + secondsToTimeFormat(recalculatedTime));
+                    return recalculatedTime;
+                } else {
+                    System.out.println("❌ [RECALCUL REJETÉ] Départ trop proche ou trop loin pour " + stopId);
+                }
+            }
+            return null;
+        }
+
+        if (cachedTime != null) {
+            int difference = cachedTime - afterTime;
+
+            // 🚨 Vérification stricte
+            if (difference < 300 || difference > 900) {
+                System.out.println("🚫 [CACHE INVALIDATION] Départ invalide pour " + stopId + ", recalcul nécessaire.");
+                cacheForStop.remove(afterTime); // 🔥 Supprimer définitivement si le recalcul échoue
+                retryCounter.put(stopId, 0);  // 🔄 Réinitialisation du compteur
+                return null;
+            } else {
+                System.out.println("✅ [CACHE HIT] " + stopId);
+                return cachedTime;
+            }
+        }
+
+        // 🔍 Log minimal lors de l'arrivée à l'arrêt
+        System.out.println("⌚ [ARRIVÉE] à l'arrêt " + stopId);
+
+        Integer nextTime = findNextAvailableTime(stopId, afterTime);
+        if (nextTime != null) {
+            int difference = nextTime - afterTime;
+
+            // ✅ On n'insère dans le cache que si le départ respecte l'attente de 5 à 15 minutes (strictement)
+            if (difference >= 300 && difference <= 900) {
+                cacheForStop.put(afterTime, nextTime);
+                System.out.println("✅ [CACHE INSERT] " + stopId);
+            } else {
+                System.out.println("❌ [INSERT REJETÉ] " + stopId + " | Départ trop proche ou trop loin.");
+                cacheForStop.remove(afterTime); // 🔥 Supprimer définitivement si l'insertion échoue
+            }
+        } else {
+            System.out.println("❌ [CACHE MISS] " + stopId + " | Aucun départ trouvé.");
+        }
+        return nextTime;
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    private String secondsToTimeFormat(int seconds) {
+        int h = seconds / 3600;
+        int m = (seconds % 3600) / 60;
+        int s = seconds % 60;
+        return String.format("%02d:%02d:%02d", h, m, s);
+    }
+
+
+    private Integer findNextAvailableTime(String stopId, int afterTime) {
+        List<StopTime> horaires = horairesParArret.get(stopId);
+        if (horaires == null) {
+            System.out.println("❌ [ERREUR] Aucun horaire trouvé pour l'arrêt : " + stopId);
+            return null;
+        }
+
+        horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
+
+        // On parcourt les horaires à partir de "afterTime"
+        for (StopTime st : horaires) {
+            if (st.departureSeconds >= afterTime) {
+                int diff = st.departureSeconds - afterTime;
+
+                if (diff >= 300 && diff <= 900) {
+                    System.out.println("✅ [DÉPART VALIDE] Prochain départ trouvé pour " + stopId + " : " + secondsToTimeFormat(st.departureSeconds));
+                    return st.departureSeconds;
+                } else {
+                    System.out.println("❌ [DÉPART REJETÉ] Le départ est à " + secondsToTimeFormat(st.departureSeconds) + " mais il ne respecte pas l'attente de 5 à 15 minutes.");
                 }
             }
         }
 
+        System.out.println("❌ [AUCUN DÉPART] Aucun départ trouvé pour " + stopId + " après " + secondsToTimeFormat(afterTime));
         return null;
     }
 
-    private Integer memoizedNextAvailable(String stopId, int afterTime) {
-        return nextTimeMemo
-                .computeIfAbsent(stopId, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(afterTime, t -> findNextAvailableTime(stopId, t));
-    }
 
-    private Integer findNextAvailableTime(String stopId, int afterTime) {
-        List<StopTime> horaires = horairesParArret.get(stopId);
-        if (horaires == null) return null;
-        for (StopTime st : horaires) {
-            if (st.departureSeconds >= afterTime) return st.departureSeconds;
-        }
-        return null;
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     public List<String> getAllStopIdsByName(String name) {
         List<String> result = new ArrayList<>();

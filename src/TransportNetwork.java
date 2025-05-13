@@ -27,6 +27,22 @@ public class TransportNetwork {
         }
     }
 
+    public void cleanUpSchedules() {
+        System.out.println("🧹 Nettoyage des horaires pour éviter les doublons...");
+
+        for (Map.Entry<String, List<StopTime>> entry : horairesParArret.entrySet()) {
+            String stopId = entry.getKey();
+            List<StopTime> horaires = entry.getValue();
+
+            // Utilisation d'un Set pour éviter les doublons
+            Set<Integer> seenTimes = new HashSet<>();
+            horaires.removeIf(st -> !seenTimes.add(st.departureSeconds));
+        }
+
+        System.out.println("✅ Nettoyage terminé.");
+    }
+
+
     public void buildGraph() {
         Map<String, List<Edge>> builtGraph = graphBuilder.buildGraphHybrid();
         graph.clear();

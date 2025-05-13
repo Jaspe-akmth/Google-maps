@@ -13,14 +13,17 @@ public class Main {
             long loadEnd = System.currentTimeMillis();
             System.out.println("⏱️ Files loaded in " + (loadEnd - loadStart) + " ms");
 
+            network.cleanUpSchedules();
+
+
             long graphStart = System.currentTimeMillis();
             network.buildGraph();
             long graphEnd = System.currentTimeMillis();
             System.out.println("⏱️ Graph built in " + (graphEnd - graphStart) + " ms");
 
             //Test
-            String from = "Alveringem Doornboom";
-            String to = "Aubange";
+            String from = "tubize";
+            String to = "Brussels Airport-Zaventem";
             String time = "10:30:00";
 
             network.test(from, to, time);
