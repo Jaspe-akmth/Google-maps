@@ -3,20 +3,20 @@ import java.util.*;
 
 public class TransportNetwork {
     public final Map<String, Stop> stops = new HashMap<>();
-    public final Map<String, Route> routes = new HashMap<>();
+    public final Map<String, Road> roads = new HashMap<>();
     public final Map<String, Trip> trips = new HashMap<>();
     public final List<StopTime> stopTimes = new ArrayList<>();
     public final Map<String, List<Edge>> graph = new HashMap<>();
-    public final Map<String, List<StopTime>> horairesParArret = new HashMap<>();
+    public final Map<String, List<StopTime>> schedulesByStop = new HashMap<>();
 
     private final GTFSLoader loader;
     private final PathFinder pathFinder;
     private final GraphBuilder graphBuilder;
 
     public TransportNetwork() {
-        this.loader = new GTFSLoader(stops, routes, trips, stopTimes, horairesParArret);
-        this.graphBuilder = new GraphBuilder(stops, trips, horairesParArret, stopTimes, routes);
-        this.pathFinder = new PathFinder(graph, horairesParArret, routes, stops, trips);
+        this.loader = new GTFSLoader(stops, roads, trips, stopTimes, schedulesByStop);
+        this.graphBuilder = new GraphBuilder(stops, trips, schedulesByStop, stopTimes, roads);
+        this.pathFinder = new PathFinder(graph, schedulesByStop, roads, stops, trips);
     }
 
     public void loadAllAgencies(String baseFolderPath, String[] agencies, String[] files) throws IOException {
@@ -30,7 +30,7 @@ public class TransportNetwork {
     public void cleanUpSchedules() {
         System.out.println("🧹 Nettoyage des horaires pour éviter les doublons...");
 
-        for (Map.Entry<String, List<StopTime>> entry : horairesParArret.entrySet()) {
+        for (Map.Entry<String, List<StopTime>> entry : schedulesByStop.entrySet()) {
             String stopId = entry.getKey();
             List<StopTime> horaires = entry.getValue();
 

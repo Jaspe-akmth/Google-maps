@@ -5,20 +5,20 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class PathFinder {
     private final Map<String, List<Edge>> graph;
-    private final Map<String, List<StopTime>> horairesParArret;
-    private final Map<String, Route> routes;
+    private final Map<String, List<StopTime>> schedulesByStop;
+    private final Map<String, Road> roads;
     private final Map<String, Stop> stops;
     private final Map<String, Trip> trips;
     private final Map<String, Map<Integer, Integer>> nextTimeMemo = new ConcurrentHashMap<>();
 
     public PathFinder(Map<String, List<Edge>> graph,
-                      Map<String, List<StopTime>> horairesParArret,
-                      Map<String, Route> routes,
+                      Map<String, List<StopTime>> schedulesByStop,
+                      Map<String, Road> roads,
                       Map<String, Stop> stops,
                       Map<String, Trip> trips) {
         this.graph = graph;
-        this.horairesParArret = horairesParArret;
-        this.routes = routes;
+        this.schedulesByStop = schedulesByStop;
+        this.roads = roads;
         this.stops = stops;
         this.trips = trips;
     }
@@ -103,7 +103,7 @@ public class PathFinder {
 
 
     private Integer findNextAvailableTime(String stopId, int afterTime) {
-        List<StopTime> horaires = horairesParArret.get(stopId);
+        List<StopTime> horaires = schedulesByStop.get(stopId);
         if (horaires == null) {
             System.out.println("❌ [ERREUR] Aucun horaire trouvé pour l'arrêt : " + stopId);
             return null;
@@ -148,7 +148,7 @@ public class PathFinder {
         List<String> result = new ArrayList<>();
         for (Stop stop : stops.values()) {
             if (stop.name.equalsIgnoreCase(name)) {
-                if (horairesParArret.containsKey(stop.id) && !horairesParArret.get(stop.id).isEmpty()) {
+                if (schedulesByStop.containsKey(stop.id) && !schedulesByStop.get(stop.id).isEmpty()) {
                     result.add(stop.id);
                 }
             }
@@ -239,7 +239,7 @@ public class PathFinder {
         if ("WALK".equals(transport)) {
             return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
         } else {
-            Route route = routeId != null ? routes.getOrDefault(routeId.hashCode() + "", null) : null;
+            Road route = routeId != null ? roads.getOrDefault(routeId.hashCode() + "", null) : null;
             String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
             String vehicle = (route != null) ? route.type.toUpperCase() : "TRANSPORT";
             String line = (route != null) ? route.shortName : "?";
@@ -294,8 +294,8 @@ public class PathFinder {
 
             if (edgeUsed == null) continue;
 
-            String currentRouteId = edgeUsed.routeId;
-            String currentTransportType = (currentRouteId == null || currentRouteId.equals("WALK")) ? "WALK" : routes.getOrDefault(currentRouteId.hashCode() + "", new Route("", "", "", "")).type;
+            String currentRouteId = edgeUsed.roadId;
+            String currentTransportType = (currentRouteId == null || currentRouteId.equals("WALK")) ? "WALK" : roads.getOrDefault(currentRouteId.hashCode() + "", new Road("", "", "", "")).type;
             String emoji = getTransportEmoji(currentTransportType);
 
             boolean isNewSegment = !Objects.equals(currentRouteId, previousRouteId) || currentRouteId == null;

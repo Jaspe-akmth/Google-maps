@@ -4,20 +4,20 @@ import java.util.concurrent.*;
 public class GraphBuilder {
     private final Map<String, Stop> stops;
     private final Map<String, Trip> trips;
-    private final Map<String, List<StopTime>> horairesParArret;
+    private final Map<String, List<StopTime>> schedulesByStop;
     private final List<StopTime> stopTimes;
-    private final Map<String, Route> routes;
+    private final Map<String, Road> roads;
 
     public GraphBuilder(Map<String, Stop> stops,
                         Map<String, Trip> trips,
-                        Map<String, List<StopTime>> horairesParArret,
+                        Map<String, List<StopTime>> schedulesByStop,
                         List<StopTime> stopTimes,
-                        Map<String, Route> routes) {
+                        Map<String, Road> roads) {
         this.stops = stops;
         this.trips = trips;
-        this.horairesParArret = horairesParArret;
+        this.schedulesByStop = schedulesByStop;
         this.stopTimes = stopTimes;
-        this.routes = routes;
+        this.roads = roads;
     }
 
 
@@ -59,11 +59,11 @@ public class GraphBuilder {
             Thread.currentThread().interrupt();
         }
 
-        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+        schedulesByStop.entrySet().parallelStream().forEach(entry -> {
             entry.getValue().sort(Comparator.comparingInt(st -> st.departureSeconds));
         });
 
-        horairesParArret.entrySet().parallelStream().forEach(entry -> {
+        schedulesByStop.entrySet().parallelStream().forEach(entry -> {
             List<StopTime> horaires = entry.getValue();
             for (int i = 0; i < horaires.size() - 1; i++) {
                 StopTime from = horaires.get(i);
@@ -98,7 +98,7 @@ public class GraphBuilder {
                 if (travelTime >= 0 && travelTime <= 1800) {
                     Trip trip = trips.get(String.valueOf(current.tripId.hashCode()));
                     if (trip != null) {
-                        Edge edge = new Edge(current.stopId, next.stopId, travelTime, trip.routeId);
+                        Edge edge = new Edge(current.stopId, next.stopId, travelTime, trip.roadId);
                         graph.compute(current.stopId, (k, v) -> {
                             if (v == null) {
                                 List<Edge> edges = new ArrayList<>();

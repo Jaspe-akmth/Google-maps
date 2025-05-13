@@ -4,21 +4,21 @@ import java.util.concurrent.*;
 
 public class GTFSLoader {
     private final Map<String, Stop> stops;
-    private final Map<String, Route> routes;
+    private final Map<String, Road> roads;
     private final Map<String, Trip> trips;
     private final List<StopTime> stopTimes;
-    private final Map<String, List<StopTime>> horairesParArret;
+    private final Map<String, List<StopTime>> schedulesByStop;
 
     public GTFSLoader(Map<String, Stop> stops,
-                      Map<String, Route> routes,
+                      Map<String, Road> roads,
                       Map<String, Trip> trips,
                       List<StopTime> stopTimes,
-                      Map<String, List<StopTime>> horairesParArret) {
+                      Map<String, List<StopTime>> schedulesByStop) {
         this.stops = stops;
-        this.routes = routes;
+        this.roads = roads;
         this.trips = trips;
         this.stopTimes = stopTimes;
-        this.horairesParArret = horairesParArret;
+        this.schedulesByStop = schedulesByStop;
     }
 
     private String[] fastSplit(String line) {
@@ -94,12 +94,12 @@ public class GTFSLoader {
                     }
                     case "routes.csv" -> {
                         if (parts.length >= 4) {
-                            Route route = new Route(
+                            Road route = new Road(
                                     parts[0], parts[1],
                                     parts[2], parts[3]
                             );
-                            synchronized (routes) { // Thread-safe update for shared resource
-                                routes.put(String.valueOf(route.id.hashCode()), route);
+                            synchronized (roads) { // Thread-safe update for shared resource
+                                roads.put(String.valueOf(route.id.hashCode()), route);
                             }
                         }
                     }
@@ -125,8 +125,8 @@ public class GTFSLoader {
                             synchronized (stopTimes) { // Thread-safe update for stopTimes list
                                 stopTimes.add(stopTime);
                             }
-                            synchronized (horairesParArret) { // Thread-safe update for horairesParArret
-                                horairesParArret
+                            synchronized (schedulesByStop) { // Thread-safe update for horairesParArret
+                                schedulesByStop
                                         .computeIfAbsent(stopTime.stopId, k -> new ArrayList<>())
                                         .add(stopTime);
                             }
