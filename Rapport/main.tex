@@ -1,0 +1,144 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{color}
+\usepackage{caption}
+\usepackage{float}
+\geometry{margin=2.5cm}
+
+
+\title{\textbf{INFO-F-203 – Algorithmique 2}\\
+STIB, l’ultime frontière\\
+To boldly go where no tram has gone before.}
+ 
+\author{
+    Akumutaho Jaspe (000583191)\\
+    El Aidi Youra (000595879)\\
+}
+\date{08 mai 2025}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Le projet \textit{Algorithmique 2} a pour but de r\'ealiser une application permettant de calculer le plus court chemin dans un r\'eseau de transports publics belges en tenant compte des horaires, des correspondances et des temps de marche entre arr\^ets. Le r\'eseau est multi-modal, int\'egrant les quatre op\'erateurs principaux : STIB, TEC, De Lijn et SNCB. 
+
+L'utilisateur formule une requ\^ete de la forme :
+\begin{center}
+\texttt{(arr\^et de d\'epart, arr\^et de destination, heure de d\'epart)}
+\end{center}
+
+Le programme r\'epond par une s\'equence ordonn\'ee de trajets :
+\begin{center}
+\texttt{(arr\^et 1, heure d\'epart, arr\^et 2, heure d'arriv\'ee)}
+\end{center}
+
+\section{Structure de donn\'ees}
+\subsection{Mod\`ele g\'en\'eral}
+Notre solution repose sur un graphe orient\'e pond\'er\'e, o\`u chaque n\oe ud correspond \`a un \textit{\textbf{\`ev\'enement}} d\'efini par un triplet \texttt{(stopId, time, tripId)}. Les ar\^etes mod\'elisent soit des \textbf{liaisons en transport} (trajets cons\'ecutifs dans un m\^eme trip), soit des \textbf{liaisons \`a pied} entre arr\^ets proches.
+
+\subsection{D\'etails des entit\'es}
+\begin{itemize}
+    \item \textbf{Stop} : identifie un arr\^et (nom, latitude, longitude).
+    \item \textbf{Trip} : un parcours d'un v\'ehicule selon un itin\'eraire et un horaire.
+    \item \textbf{StopTime} : indique l'heure de passage d'un trip \`a un stop donn\'e.
+    \item \textbf{Edge / Node} : mod\'elisent le graphe temporel.
+    \item \textbf{Road} : ar\^ete pi\'etonnes entre deux arr\^ets proches (temps de marche calcul\'e \`a partir des coordonn\'ees GPS).
+\end{itemize}
+
+\section{Construction du graphe}
+\subsection{Chargement des donn\'ees GTFS}
+Les fichiers \texttt{routes.csv}, \texttt{stops.csv}, \texttt{trips.csv}, \texttt{stop\_times.csv} sont charg\'es via la classe \texttt{GTFSLoader}, commune \`a toutes les agences. Le format CSV est interpr\'et\'e pour remplir des structures internes de type \texttt{HashMap} et \texttt{ArrayList}.
+
+\subsection{Ajout des ar\^etes de transport}
+Chaque trajet (\texttt{Trip}) g\'en\`ere une s\'erie d'ar\^etes connectant cons\'ecutivement les \texttt{StopTime} (i.e., les arr\^ets successifs). Ces ar\^etes sont pond\'er\'ees par la diff\'erence de temps entre deux \texttt{StopTime} cons\'ecutifs.
+
+\subsection{Ajout des ar\^etes de marche}
+Les arr\^ets proches g\'eographiquement (distance \textless 500m) sont connect\'es par des ar\^etes pi\'etonnes. Le temps de marche est estim\'e \`a partir de la distance euclidienne entre les coordonn\'ees (\`a l'aide de la classe \texttt{Road}).
+
+\section{Algorithme de plus court chemin}
+Nous utilisons un \textbf{algorithme de Dijkstra temporel}, adapt\'e pour prendre en compte les horaires. La cl\'e de priorit\'e dans la file de priorit\'e est l'heure d'arriv\'ee pr\'evue \`a chaque \texttt{Node}. 
+
+\subsection{Optimisations}
+\begin{itemize}
+    \item File de priorit\'e avec \texttt{PriorityQueue}.
+    \item Ignorer les \texttt{Node} dont l'heure de d\'epart est ant\'erieure \`a l'heure requise.
+    \item Evitement des cycles.
+    \item Preprocessing avec structure \`a base de \texttt{HashMap<StopId, List<Node>>}.
+\end{itemize}
+
+\section{Variantes du probl\`eme}
+\subsection{Minimiser le nombre de changements}
+Une pond\'eration suppl\'ementaire est ajout\'ee lorsqu'un changement de \texttt{Trip} est d\'etect\'e. L'algorithme choisit alors le chemin minimisant la somme \texttt{(temps total + nb changements \times p)}.
+
+\subsection{Pond\'eration par mode de transport}
+Un poids est associ\'e \`a chaque \texttt{route type} : train, bus, tram, m\'etro, marche. L'utilisateur peut configurer ses pr\'ef\'erences dans la classe \texttt{Config}.
+
+\subsection{Eviter la marche}
+On peut soit :
+\begin{itemize}
+    \item augmenter le co\^ut des ar\^etes \texttt{Road},
+    \item ou bien les supprimer compl\`etement du graphe.
+\end{itemize}
+
+\section{Description des classes Java principales}
+\begin{itemize}
+    \item \texttt{Main} : point d'entr\'ee du programme, parsing de la requ\^ete utilisateur.
+    \item \texttt{TransportNetwork} : g\'ere les structures, chargement des donn\'ees, graphe.
+    \item \texttt{GTFSLoader} : lecture des fichiers CSV.
+    \item \texttt{GraphBuilder} : construit le graphe multimodal complet.
+    \item \texttt{PathFinder} : r\'ealise la recherche du plus court chemin.
+    \item \texttt{Stop, StopTime, Trip, Edge, Node, Road} : mod\'elisent les entit\'es de base du r\'eseau.
+    \item \texttt{Utils} : fonctions d'aide (par ex. distance GPS).
+\end{itemize}
+
+\section{Validation et exemples de r\'esultat}
+Nous avons test\'e la validit\'e de notre algorithme sur des requ\^etes classiques (ex. de Alveringem \`a Aubange). Les trajets obtenus sont optimaux en dur\'ee et compatibles avec les horaires disponibles. 
+
+
+
+\section{Complexit\'e}
+\subsection{Construction du graphe}
+\begin{itemize}
+    \item Complexit\'e : \( O(N + M) \), avec $N$ arr\^ets et $M$ ar\^etes (transports + marche).
+\end{itemize}
+
+\subsection{Recherche de chemin}
+\begin{itemize}
+    \item Dijkstra temporel : \( O(M \log N) \), avec structure \`a base de \texttt{PriorityQueue}.
+\end{itemize}
+
+\section{G\'en\'eralisation et extensions}
+\begin{itemize}
+    \item Int\'egration future des horaires par jour de semaine.
+    \item Gestion des retards ou incidents.
+    \item Prise en compte des correspondances minimum (temps de transfert).
+    \item Interface graphique ou API REST.
+\end{itemize}
+
+\section{Conclusion}
+Ce projet nous a permis de mettre en pratique les algorithmes de plus court chemin et de g\'erer des structures de donn\'ees complexes. La modularit\'e de notre code permet d'adapter facilement la fonction de co\^ut \`a divers crit\`eres. Le syst\`eme est efficace, extensible et fond\'e sur des donn\'ees r\'eelles.
+
+\section*{Utilisation de l'IA}
+Une aide IA a \'et\'e utilis\'ee \textbf{exclusivement pour la correction stylistique et orthographique du rapport}. Les algorithmes et la r\'edaction ont \'et\'e con\c{c}us de mani\`ere autonome.
+
+\newpage
+\section*{R\'ef\'erences}
+\begin{itemize}
+    \item \textsc{Kleinberg}, J., \& \textsc{Tardos}, E. (2006). \textit{Algorithm Design}. Pearson.
+    \item \textsc{Sedgewick}, R., \& \textsc{Wayne}, K. (2011). \textit{Algorithms}, 4th Edition. Addison-Wesley.
+    \item Documentation officielle GTFS : \url{https://gtfs.org/}
+    \item Donn\'ees STIB, TEC, SNCB, De Lijn.
+\end{itemize}
+
+\end{document}
