@@ -52,4 +52,8 @@ public class TransportNetwork {
     public void test(String fromStop, String toStop, String departureTime) {
         pathFinder.test(fromStop, toStop, departureTime);
     }
+
+    public List<String> getAllStopIdsByName(String name) {
+        return pathFinder.getAllStopIdsByName(name);
+    }
 }
