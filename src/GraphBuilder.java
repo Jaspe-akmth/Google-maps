@@ -95,7 +95,13 @@ public class GraphBuilder {
                 if (travelTime >= 0 && travelTime <= 1800) {
                     Trip trip = trips.get(String.valueOf(current.tripId.hashCode()));
                     if (trip != null) {
-                        Edge edge = new Edge(current.stopId, next.stopId, travelTime, trip.roadId);
+                    if (trip.roadId == null) continue;
+                    Road road = roads.get(trip.roadId.hashCode() + "");
+                    if (road == null) continue;
+                    if (Config.FORBIDDEN_TYPES.contains(road.type.toUpperCase())) continue;
+                    double coeff = Config.MODE_COST_COEFF.getOrDefault(road.type.toUpperCase(), 1.0);
+                    int adjustedTime = (int)(travelTime * coeff);
+                        Edge edge = new Edge(current.stopId, next.stopId, adjustedTime, trip.roadId);
                         graph.compute(current.stopId, (k, v) -> {
                             if (v == null) {
                                 List<Edge> edges = new ArrayList<>();
@@ -134,8 +140,9 @@ public class GraphBuilder {
                         double distance = Utils.haversine(stopA.latitude, stopA.longitude, stopB.latitude, stopB.longitude);
                         if (distance <= maxDistanceMeters) {
                             int walkingTime = (int) (distance / 1.39);
+                            int walkingCost = (int) (walkingTime * Config.WALKING_PENALTY);
                             graph.computeIfAbsent(stopA.id, k -> new ArrayList<>())
-                                    .add(new Edge(stopA.id, stopB.id, walkingTime, "WALK"));
+                                    .add(new Edge(stopA.id, stopB.id, walkingCost, "WALK"));
                             added++;
                         }
                     }

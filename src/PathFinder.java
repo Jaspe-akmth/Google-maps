@@ -41,6 +41,7 @@ public class PathFinder {
         int departureTime = Utils.parseTimeToSeconds(departureTimeStr);
         PriorityQueue<StopInfo> queue = new PriorityQueue<>(Comparator.comparingInt(StopInfo::getAvailableTime));
         Map<String, Integer> distances = new HashMap<>();
+        Map<String, String> previousRoadId = new HashMap<>();
         Map<String, String> previous = new HashMap<>();
 
         Integer startAvailable = memoizedNextAvailable(startStopId, departureTime);
@@ -60,12 +61,15 @@ public class PathFinder {
             }
 
             for (Edge edge : graph.getOrDefault(currentStop, Collections.emptyList())) {
-                int candidateTime = currentTime + edge.travelTime;
+                boolean isTransfer = !Objects.equals(edge.roadId, previousRoadId.get(currentStop));
+                int transferPenalty = Config.TRANSFER_PENALTY_SECONDS;
+                int candidateTime = currentTime + edge.travelTime + (isTransfer ? transferPenalty : 0);
                 Integer nextAvailable = memoizedNextAvailable(edge.toStopId, candidateTime);
 
                 if (nextAvailable != null && (!distances.containsKey(edge.toStopId) || nextAvailable < distances.get(edge.toStopId))) {
                     distances.put(edge.toStopId, nextAvailable);
                     previous.put(edge.toStopId, currentStop);
+                    previousRoadId.put(edge.toStopId, edge.roadId);
                     queue.add(new StopInfo(edge.toStopId, nextAvailable));
                 }
             }
