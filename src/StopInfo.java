@@ -7,10 +7,6 @@ public class StopInfo {
         this.availableTime = availableTime;
     }
 
-    public String getStopId() {
-        return stopId;
-    }
-
     public int getAvailableTime() {
         return availableTime;
     }

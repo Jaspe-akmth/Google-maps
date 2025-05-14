@@ -21,3 +21,4 @@ out/
 libs/*.jar
 
 GTFS/
+run.sh
