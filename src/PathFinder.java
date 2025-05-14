@@ -54,8 +54,6 @@ public class PathFinder {
             String currentStop = current.stopId;
             int currentTime = current.availableTime;
 
-            System.out.println("🚏 [PATHFINDING] Arrêt actuel : " + currentStop + " | Heure d'arrivée : " + secondsToTimeFormat(currentTime));
-
             if (currentStop.equals(endStopId)) {
                 int totalDuration = (distances.get(currentStop) - distances.get(startStopId)) / 60;
                 return new PathResult(currentStop, previous, distances, totalDuration);
@@ -63,27 +61,18 @@ public class PathFinder {
 
             for (Edge edge : graph.getOrDefault(currentStop, Collections.emptyList())) {
                 int candidateTime = currentTime + edge.travelTime;
-                System.out.println("🔄 [TRAVEL] Vers : " + edge.toStopId + " | Temps de trajet : " + edge.travelTime + " sec | Heure estimée : " + secondsToTimeFormat(candidateTime));
-
                 Integer nextAvailable = memoizedNextAvailable(edge.toStopId, candidateTime);
 
                 if (nextAvailable != null && (!distances.containsKey(edge.toStopId) || nextAvailable < distances.get(edge.toStopId))) {
                     distances.put(edge.toStopId, nextAvailable);
                     previous.put(edge.toStopId, currentStop);
                     queue.add(new StopInfo(edge.toStopId, nextAvailable));
-                    System.out.println("✅ [PATH] Chemin validé vers " + edge.toStopId + " | Heure d'arrivée : " + secondsToTimeFormat(nextAvailable));
-                } else {
-                    System.out.println("❌ [PATH] Aucun départ trouvé vers " + edge.toStopId + " après " + secondsToTimeFormat(candidateTime));
                 }
             }
-
-
         }
 
         return null;
     }
-
-
 
     private Integer memoizedNextAvailable(String stopId, int afterTime) {
         return nextTimeMemo
@@ -91,57 +80,14 @@ public class PathFinder {
                 .computeIfAbsent(afterTime, t -> findNextAvailableTime(stopId, t));
     }
 
-
-
-    private String secondsToTimeFormat(int seconds) {
-        int h = seconds / 3600;
-        int m = (seconds % 3600) / 60;
-        int s = seconds % 60;
-        return String.format("%02d:%02d:%02d", h, m, s);
-    }
-
-
     private Integer findNextAvailableTime(String stopId, int afterTime) {
         List<StopTime> horaires = schedulesByStop.get(stopId);
-        if (horaires == null) {
-            System.out.println("❌ [ERREUR] Aucun horaire trouvé pour l'arrêt : " + stopId);
-            return null;
-        }
-
-        horaires.sort(Comparator.comparingInt(st -> st.departureSeconds));
-
-        // On parcourt les horaires à partir de "afterTime"
+        if (horaires == null) return null;
         for (StopTime st : horaires) {
-            if (st.departureSeconds >= afterTime) {
-                int diff = st.departureSeconds - afterTime;
-
-                if (diff >= 300 && diff <= 900) {
-                    System.out.println("✅ [DÉPART VALIDE] Prochain départ trouvé pour " + stopId + " : " + secondsToTimeFormat(st.departureSeconds));
-                    return st.departureSeconds;
-                } else {
-                    System.out.println("❌ [DÉPART REJETÉ] Le départ est à " + secondsToTimeFormat(st.departureSeconds) + " mais il ne respecte pas l'attente de 5 à 15 minutes.");
-                }
-            }
+            if (st.departureSeconds >= afterTime) return st.departureSeconds;
         }
-
-        System.out.println("❌ [AUCUN DÉPART] Aucun départ trouvé pour " + stopId + " après " + secondsToTimeFormat(afterTime));
         return null;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public List<String> getAllStopIdsByName(String name) {
         List<String> result = new ArrayList<>();
@@ -238,10 +184,10 @@ public class PathFinder {
         if ("WALK".equals(transport)) {
             return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
         } else {
-            Road route = routeId != null ? roads.getOrDefault(routeId.hashCode() + "", null) : null;
+            Road road = routeId != null ? roads.getOrDefault(routeId.hashCode() + "", null) : null;
             String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
-            String vehicle = (route != null) ? route.type.toUpperCase() : "TRANSPORT";
-            String line = (route != null) ? route.shortName : "?";
+            String vehicle = (road != null) ? road.type.toUpperCase() : "TRANSPORT";
+            String line = (road != null) ? road.shortName : "?";
             return String.format("Take %s %s %s %s from %s (%s) to %s (%s)", agency, vehicle, line, emoji, from, startTime, to, endTime);
         }
     }
@@ -274,7 +220,7 @@ public class PathFinder {
         System.out.println("\n🧭 Itinéraire détaillé :");
 
         String previousTransport = null;
-        String previousRouteId = null;
+        String previousRoadId = null;
         String startStopId = path.get(0);
         int startTime = distances.get(startStopId);
 
@@ -293,29 +239,29 @@ public class PathFinder {
 
             if (edgeUsed == null) continue;
 
-            String currentRouteId = edgeUsed.roadId;
-            String currentTransportType = (currentRouteId == null || currentRouteId.equals("WALK")) ? "WALK" : roads.getOrDefault(currentRouteId.hashCode() + "", new Road("", "", "", "")).type;
+            String currentRoadId = edgeUsed.roadId;
+            String currentTransportType = (currentRoadId == null || currentRoadId.equals("WALK")) ? "WALK" : roads.getOrDefault(currentRoadId.hashCode() + "", new Road("", "", "", "")).type;
             String emoji = getTransportEmoji(currentTransportType);
 
-            boolean isNewSegment = !Objects.equals(currentRouteId, previousRouteId) || currentRouteId == null;
+            boolean isNewSegment = !Objects.equals(currentRoadId, previousRoadId) || currentRoadId == null;
 
             if (isNewSegment) {
-                if (previousRouteId != null) {
+                if (previousRoadId != null) {
                     String endStopName = getStopName(fromId);
                     int endTime = distances.get(fromId);
-                    System.out.println(formatLine(previousRouteId, previousTransport, emoji, getStopName(startStopId), startTime, endStopName, endTime));
+                    System.out.println(formatLine(previousRoadId, previousTransport, emoji, getStopName(startStopId), startTime, endStopName, endTime));
                 }
                 startStopId = fromId;
                 startTime = distances.get(fromId);
                 previousTransport = currentTransportType;
-                previousRouteId = currentRouteId;
+                previousRoadId = currentRoadId;
             }
         }
 
         // Dernier segment
         int endTime = distances.get(destinationStop);
         String endStopName = getStopName(destinationStop);
-        System.out.println(formatLine(previousRouteId, previousTransport, getTransportEmoji(previousTransport), getStopName(startStopId), startTime, endStopName, endTime));
+        System.out.println(formatLine(previousRoadId, previousTransport, getTransportEmoji(previousTransport), getStopName(startStopId), startTime, endStopName, endTime));
 
         int totalDuration = (endTime - distances.get(path.get(0))) / 60;
         System.out.println("\n🕒 Durée totale estimée : " + totalDuration + " minutes");
