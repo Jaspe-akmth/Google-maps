@@ -58,7 +58,12 @@ public class Utils {
                 emoji = "🚌";
             } else if ("TRAIN".equals(vehicle)) {
                 emoji = "🚆";
+            } else if ("TRAM".equals(vehicle)){
+                emoji = "🚊";
+            } else if ("METRO".equals(vehicle)){
+                emoji = "🚇";
             }
+
 
             return String.format("Take %s %s %s %s from %s (%s) to %s (%s)", agency, vehicle, line, emoji, from, startTime, to, endTime);
         }
