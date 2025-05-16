@@ -14,34 +14,52 @@
 \geometry{margin=2.5cm}
 
 
-\title{\textbf{INFO-F-203 – Algorithmique 2}\\
-To boldly go where no tram has gone before.}
-
-\author{
-    Akumutaho Jaspe (000583191)\\
-    El Aidi Youra (000595879)\\
-}
-\date{08 mai 2025}
-
 \begin{document}
-    \maketitle
+    \begin{titlepage}
+    \centering
+    \vspace*{\fill}
+
+    {\LARGE \textbf{INFO-F-203 – Algorithmique 2} \par}
+    \vspace{1cm}
+    {\Large \textit{To boldly go where no tram has gone before.} \par}
+    \vspace{2cm}
+
+    {\large
+        Akumutaho Jaspe (000583191)\\
+        El Aidi Youra (000595879)\\
+    }
+    \vspace{2cm}
+
+    {\large 08 mai 2025}
+
+    \vspace*{\fill}
+\end{titlepage}
+
+    \newpage
 
     \tableofcontents
     \newpage
 
     \section{Introduction}
-    Le projet \textit{Algorithmique 2} a pour but de r\'ealiser une application permettant de calculer le plus court chemin dans un r\'eseau de transports publics belges en tenant compte des horaires, des correspondances et des temps de marche entre arr\^ets. Le r\'eseau est multi-modal, int\'egrant les quatre op\'erateurs principaux : STIB, TEC, De Lijn et SNCB. \\
 
-    L'utilisateur formule une requ\^ete de la forme :
-    \begin{center}
-        \texttt{(arr\^et de d\'epart, arr\^et de destination, heure de d\'epart)}
-    \end{center}
+Dans un contexte de mobilité durable et de croissance des zones urbaines, les réseaux de transports publics jouent un rôle crucial. Naviguer efficacement à travers un réseau complexe comme celui de la Belgique — composé de plusieurs opérateurs (STIB, TEC, De Lijn, SNCB) — peut s’avérer difficile pour les usagers, notamment en cas de correspondances, d’horaires changeants ou de perturbations.\\
 
-    Le programme r\'epond par une s\'equence ordonn\'ee de trajets :
-    \begin{center}
-        \texttt{(arr\^et 1, heure d\'epart, arr\^et 2, heure d'arriv\'ee)}
-    \end{center}
-    \\
+Le projet \textit{Algorithmique 2} propose de concevoir un système intelligent permettant à un utilisateur de déterminer le chemin le plus rapide d’un point A à un point B, à une heure donnée, en exploitant les données GTFS (\textit{General Transit Feed Specification}) publiées par les différents opérateurs de transport. Ces données décrivent de manière structurée les trajets, horaires, arrêts et correspondances disponibles.\\
+
+La problématique peut être modélisée comme un graphe pondéré dynamique, dont les sommets représentent des événements de transport (arrêt, heure, tripId) et les arêtes symbolisent des trajets possibles (liaisons transportées ou piétonnes). Le coût de chaque arête dépend du temps, des correspondances, ou encore des préférences utilisateur (éviter certains moyens de transport, minimiser les changements, etc.).\\
+
+Notre programme prend en entrée une requête de la forme :
+
+\begin{center}
+    \texttt{(arrêt de départ, arrêt de destination, heure de départ)}
+\end{center}
+
+et retourne un itinéraire optimal, tenant compte des horaires et des contraintes de mobilité. Ce projet allie ainsi structures de données complexes, algorithmes de plus court chemin et traitement de données massives. Il met également en œuvre des optimisations pratiques telles que la parallélisation, la réduction de la taille du graphe, et l’utilisation de caches intelligents.\\
+
+Ce document présente la modélisation du problème, la structure du graphe, les algorithmes utilisés, ainsi que les variantes fonctionnelles implémentées et les améliorations apportées tout au long du développement.\\
+
+
+    
     \section{Structure de donn\'ees}\\\\
     \subsection{Mod\`ele g\'en\'eral}\\
     Notre solution repose sur un graphe orient\'e pond\'er\'e, o\`u chaque n\oe ud correspond \`a un \textit{\textbf{\`ev\'enement}} d\'efini par un triplet \texttt{(stopId, time, tripId)}. Les ar\^etes mod\'elisent soit des \textbf{liaisons en transport} (trajets cons\'ecutifs dans un m\^eme trip), soit des \textbf{liaisons \`a pied} entre arr\^ets proches.
@@ -63,34 +81,62 @@ To boldly go where no tram has gone before.}
     Chaque trajet (\texttt{Trip}) g\'en\`ere une s\'erie d'ar\^etes connectant cons\'ecutivement les \texttt{StopTime} (i.e., les arr\^ets successifs). Ces ar\^etes sont pond\'er\'ees par la diff\'erence de temps entre deux \texttt{StopTime} cons\'ecutifs.
 
     \subsection{Ajout des ar\^etes de marche}
-    Les arr\^ets proches g\'eographiquement (distance \textless 500m) sont connect\'es par des ar\^etes pi\'etonnes. Le temps de marche est estim\'e \`a partir de la distance euclidienne entre les coordonn\'ees (\`a l'aide de la classe \texttt{Road}).
+    Les arr\^ets proches g\'eographiquement (distance \textless 500m) sont connect\'es par des ar\^etes pi\'etonnes. Le temps de marche est estim\'e \`a partir de la distance euclidienne entre les coordonn\'ees (\`a l'aide de la classe \texttt{Road}).\\
 
     \section{Algorithme de plus court chemin}
-    Nous utilisons un \textbf{algorithme de Dijkstra temporel}, adapt\'e pour prendre en compte les horaires. La cl\'e de priorit\'e dans la file de priorit\'e est l'heure d'arriv\'ee pr\'evue \`a chaque \texttt{Node}. \\
+    Nous utilisons un \textbf{algorithme de Dijkstra temporel}, adapt\'e pour prendre en compte les horaires. La cl\'e de priorit\'e dans la file de priorit\'e est l'heure d'arriv\'ee pr\'evue \`a chaque \texttt{Node}.
 
     \subsection{Optimisations}
     \begin{itemize}
         \item File de priorit\'e avec \texttt{PriorityQueue}.
         \item Ignorer les \texttt{Node} dont l'heure de d\'epart est ant\'erieure \`a l'heure requise.
         \item Evitement des cycles.
-        \item Preprocessing avec structure \`a base de \texttt{HashMap<StopId, List<Node>>}.
+        \item Preprocessing avec structure \`a base de \texttt{HashMap<StopId, List<Node>>}.\\
     \end{itemize}
-    \\\\
-    \section{Variantes du probl\`eme}\\\\
-    \subsection{Minimiser le nombre de changements}
-    Une pond\'eration suppl\'ementaire est ajout\'ee lorsqu'un changement de \texttt{Trip} est d\'etect\'e. L'algorithme choisit alors le chemin minimisant la somme \texttt{(temps total + nb changements \times p)}.
 
-    \subsection{Pond\'eration par mode de transport}
-    Un poids est associ\'e \`a chaque \texttt{route type} : train, bus, tram, m\'etro, marche. L'utilisateur peut configurer ses pr\'ef\'erences dans la classe \texttt{Config}.
+    
+    \section{Variantes du problème}
 
-    \subsection{Eviter la marche}
-    On peut soit :
-    \begin{itemize}
-        \item augmenter le co\^ut des ar\^etes \texttt{Road},
-        \item ou bien les supprimer compl\`etement du graphe.
-    \end{itemize}
+Notre code prend en charge plusieurs variantes du problème de plus court chemin, configurables dynamiquement via des options en ligne de commande. Ces variantes modifient les pondérations ou la structure du graphe afin de s’adapter aux préférences de l’utilisateur. Toutes les variantes sont traitées dans le code au moment de la construction du graphe (\texttt{GraphBuilder}) ou lors de la recherche de chemin (\texttt{ShortestPathSolver}), à l’aide des paramètres encapsulés dans la classe \texttt{Config}.
+
+\subsection{Minimiser le nombre de changements}
+
+Chaque fois que l’algorithme détecte un changement de véhicule (i.e., un changement de \texttt{Trip}), une pénalité en secondes est ajoutée au coût total. Cette pénalité est spécifiée avec l’option \texttt{--transfer=SEC}. Cela permet de favoriser les trajets directs, même légèrement plus longs, au détriment des trajets fragmentés avec de nombreuses correspondances.\\
+
+Ce comportement est implémenté dans le parcours du graphe : à chaque étape, si le \texttt{tripId} entre deux arcs successifs diffère, un coût fixe (issu de \texttt{Config.transferPenalty}) est ajouté au temps cumulé.
+
+\subsection{Pondération par mode de transport}
+
+L’utilisateur peut influencer la préférence pour certains modes de transport en spécifiant des coûts personnalisés avec l’option \texttt{--costs=TYPE:C}. Chaque type de transport (ex: BUS, TRAM, WALK, TRAIN, METRO) peut recevoir un coefficient multiplicatif appliqué à la durée réelle du trajet.\\
+
+Lors de la création des arcs de transport (\texttt{ConnectionEdge}), le coût est calculé comme :
+\[
+\texttt{cost} = \texttt{duration} \times \texttt{Config.modeCost.get(type)}
+\]\\
+Ce mécanisme permet par exemple de rendre les trajets en train plus attractifs (coût plus faible), ou au contraire de décourager l’utilisation du bus (coût plus élevé).
+
+\subsection{Éviter la marche}
+
+Certains utilisateurs peuvent vouloir éviter les trajets à pied. Deux mécanismes sont disponibles :
+\begin{itemize}
+    \item \texttt{--walk=COEFF} : permet d’augmenter le coût des trajets à pied en appliquant un coefficient multiplicatif aux arcs de type \texttt{RoadEdge}. Par défaut, ce coefficient vaut 1.0. Un coefficient élevé (ex: 10.0) rend la marche très peu avantageuse.\\
+    \item \texttt{--avoid=WALK} : supprime totalement les arcs de marche du graphe. Les correspondances à pied ne seront plus possibles, ce qui peut rendre certaines destinations inaccessibles si aucun arrêt n’est directement connecté.
+\end{itemize}
+
+\subsection{Exclure certains types de transport}
+
+Grâce à l’option \texttt{--avoid=TYPES}, l’utilisateur peut spécifier une liste de types de transport à ignorer (par exemple : \texttt{--avoid=TRAM,BUS}). Tous les arcs correspondants à ces types sont filtrés à la construction du graphe et ne seront pas pris en compte dans la recherche du chemin.\\
+
+Cela permet de simuler des préférences personnelles ou des perturbations de réseau (ex: lignes de bus en grève). La suppression est appliquée directement dans \texttt{GraphBuilder} lors de la génération des \texttt{ConnectionEdge}.
+
+\subsection{Désactiver toutes les pondérations}
+
+L’option \texttt{--no-penalty} permet de revenir à un comportement neutre : tous les coefficients sont fixés à 1.0, et aucune pénalité de changement n’est appliquée. Le graphe est alors pondéré uniquement par la durée réelle des trajets (en secondes), sans biais. Cela permet de comparer les variantes pondérées avec un modèle de base strictement temporel.
+
 
     \newpage
+
+    
 
 
     \section{Améliorations Apportées}\\\\
@@ -227,13 +273,13 @@ To boldly go where no tram has gone before.}
 
     \section{Description des classes Java principales}
     \begin{itemize}
-        \item \texttt{Main} : point d'entr\'ee du programme, parsing de la requ\^ete utilisateur.
-        \item \texttt{TransportNetwork} : g\'ere les structures, chargement des donn\'ees, graphe.
-        \item \texttt{GTFSLoader} : lecture des fichiers CSV.
-        \item \texttt{GraphBuilder} : construit le graphe multimodal complet.
-        \item \texttt{PathFinder} : r\'ealise la recherche du plus court chemin.
-        \item \texttt{Stop, StopTime, Trip, Edge, Node, Road} : mod\'elisent les entit\'es de base du r\'eseau.
-        \item \texttt{Utils} : fonctions d'aide (par ex. distance GPS).
+        \item \texttt{Main} :\\ point d'entr\'ee du programme, parsing de la requ\^ete utilisateur.\\
+        \item \texttt{TransportNetwork} : \\ g\'ere les structures, chargement des donn\'ees, graphe.\\
+        \item \texttt{GTFSLoader} :\\ lecture des fichiers CSV.\\
+        \item \texttt{GraphBuilder} :\\ construit le graphe multimodal complet.\\
+        \item \texttt{PathFinder} :\\ r\'ealise la recherche du plus court chemin.\\
+        \item \texttt{Stop, StopTime, Trip, Edge, Node, Road} :\\ mod\'elisent les entit\'es de base du r\'eseau.\\
+        \item \texttt{Utils} :\\ fonctions d'aide (par ex. distance GPS).
     \end{itemize}
     \\
     \section{Validation et exemples de r\'esultat}
@@ -246,7 +292,23 @@ To boldly go where no tram has gone before.}
 
 
     \section{Conclusion}
-    Ce projet nous a permis de mettre en pratique les algorithmes de plus court chemin et de g\'erer des structures de donn\'ees complexes. La modularit\'e de notre code permet d'adapter facilement la fonction de co\^ut \`a divers crit\`eres. Le syst\`eme est efficace, extensible et fond\'e sur des donn\'ees r\'eelles.\\
+
+Ce projet nous a permis d’aborder un problème concret et représentatif des défis actuels en algorithmique appliquée aux transports intelligents. En modélisant les horaires de transport public sous la forme d’un graphe dynamique et pondéré, nous avons pu implémenter une solution performante pour calculer des trajets multimodaux optimaux à travers la Belgique.\\\\
+
+Le travail réalisé couvre plusieurs aspects fondamentaux de l’informatique :\\
+\begin{itemize}
+    \item l’exploitation de données massives (fichiers GTFS) ;
+    \item la construction de structures de données efficaces et adaptées au problème ;
+    \item l’implémentation et l’adaptation d’algorithmes classiques (Dijkstra, A*) à un contexte temporel ;
+    \item la prise en compte de préférences utilisateur via des variantes dynamiques ;
+    \item l’optimisation de la performance via la parallélisation et la réduction de la complexité.\\\\
+\end{itemize}
+
+Les résultats obtenus démontrent la capacité du programme à produire rapidement des itinéraires cohérents et réalistes, en tenant compte des horaires et contraintes des opérateurs. Le système est modulaire, évolutif et adaptable à d'autres territoires ou formats de données.\\
+
+Parmi les perspectives d’amélioration envisageables, on peut citer l’intégration en temps réel des perturbations de trafic, la visualisation graphique du trajet généré, ou encore l’extension du système à d’autres pays. En outre, l’approche adoptée peut être réutilisée dans d'autres domaines nécessitant la planification temporelle ou le traitement de graphes dynamiques.\\
+
+Au-delà de la dimension technique, ce projet nous a aussi appris à gérer un développement logiciel structuré, à documenter notre travail, et à collaborer efficacement. Il constitue une excellente préparation aux problématiques du monde professionnel et de la recherche algorithmique.\\
 
 
     \section*{Utilisation de l'IA}
@@ -260,6 +322,7 @@ To boldly go where no tram has gone before.}
         \item \textsc{Sedgewick}, R., \& \textsc{Wayne}, K. (2011). \textit{Algorithms}, 4th Edition. Addison-Wesley.
         \item Documentation officielle GTFS : \url{https://gtfs.org/}
         \item Donn\'ees STIB, TEC, SNCB, De Lijn.
+        \item Cours d'algorithmique 2
     \end{itemize}
 
 
