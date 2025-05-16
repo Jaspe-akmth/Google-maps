@@ -52,7 +52,7 @@ public class Utils {
 
         if ("WALK".equals(transport)) {
             emoji = "🚶";
-            return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
+            return String.format("Marchez %s de %s (%s) à %s (%s)", emoji, from, startTime, to, endTime);
         } else {
             Road road = routeId != null ? roads.getOrDefault(routeId.hashCode() + "", null) : null;
             String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
@@ -70,7 +70,7 @@ public class Utils {
                 emoji = "🚇";
             }
 
-            return String.format("Take %s %s %s %s from %s (%s) to %s (%s)",
+            return String.format("Prennez %s %s %s %s de %s (%s) à %s (%s)",
                     agency, vehicle, line, emoji, from, startTime, to, endTime);
         }
     }

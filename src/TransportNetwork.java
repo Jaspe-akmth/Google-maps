@@ -22,6 +22,14 @@ public class TransportNetwork {
         this.pathFinder = new PathFinder(graph, schedulesByStop, roads, stops, trips);
     }
 
+    public void cleanUpSchedules() {
+        for (Map.Entry<String, List<StopTime>> entry : schedulesByStop.entrySet()) {
+            List<StopTime> horaires = entry.getValue();
+            Set<Integer> seenTimes = new HashSet<>();
+            horaires.removeIf(st -> !seenTimes.add(st.departureSeconds));
+        }
+    }
+
     // Charge tous les fichiers GTFS (stops, routes, trips, stop_times) pour chaque agence donnée
     public void loadAllAgencies(String baseFolderPath, String[] agencies, String[] files) throws IOException {
         for (String agency : agencies) {

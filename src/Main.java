@@ -25,6 +25,7 @@ public class Main {
             network.loadAllAgencies("GTFS", agencies, files);
             long loadFilesEndTime = System.currentTimeMillis();
             System.out.println("⏱️ Fichiers chargés en " + (loadFilesEndTime - loadFilesStartTime) + " ms");
+            network.cleanUpSchedules();
 
             // Mesure du temps de construction du graphe
             long buildGraphStartTime = System.currentTimeMillis();
