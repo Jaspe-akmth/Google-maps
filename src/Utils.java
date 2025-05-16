@@ -40,24 +40,36 @@ public class Utils {
         return String.format("%02d:%02d:%02d", h, m, s);
     }
 
-    private String formatLine(String routeId, String transport, String emoji, String from, int startSec, String to, int endSec) {
+    public String formatLine(String routeId, String transport, String emoji, String from, int startSec, String to, int endSec) {
         String startTime = formatTime(startSec);
         String endTime = formatTime(endSec);
+
         if ("WALK".equals(transport)) {
+            emoji = "🚶";
             return String.format("Walk %s from %s (%s) to %s (%s)", emoji, from, startTime, to, endTime);
         } else {
             Road road = routeId != null ? roads.getOrDefault(routeId.hashCode() + "", null) : null;
             String agency = routeId != null ? routeId.split("-")[0] : "UNKNOWN";
             String vehicle = (road != null) ? road.type.toUpperCase() : "TRANSPORT";
             String line = (road != null) ? road.shortName : "?";
+
+            // Correcting the emoji assignment
+            if ("BUS".equals(vehicle)) {
+                emoji = "🚌";
+            } else if ("TRAIN".equals(vehicle)) {
+                emoji = "🚆";
+            }
+
             return String.format("Take %s %s %s %s from %s (%s) to %s (%s)", agency, vehicle, line, emoji, from, startTime, to, endTime);
         }
     }
 
 
 
+
     private String getTransportEmoji(String transport) {
         if (transport == null) return "❓";
+
         switch (transport.toUpperCase()) {
             case "METRO": return "🚇";
             case "TRAM": return "🚊";
