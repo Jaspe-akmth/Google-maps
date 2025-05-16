@@ -26,7 +26,7 @@ public class GraphBuilder {
         stopTimes.parallelStream().forEach(st -> {
             tripsGrouped.computeIfAbsent(st.tripId, k -> Collections.synchronizedList(new ArrayList<>(20))).add(st);
         });
-        System.out.println("⏱️ Regroupement des voyages effectués en " + (System.currentTimeMillis() - startTime) + " ms");
+
 
         Map<String, List<Edge>> localGraph = new ConcurrentHashMap<>(stops.size());
 

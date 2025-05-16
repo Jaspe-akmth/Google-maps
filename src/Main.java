@@ -6,16 +6,7 @@ public class Main {
     public static void main(String[] args) {
         Config.loadDefaults();
         Config.applyArgs(args);
-        if (args.length == 0) {
-            System.out.println("ℹ️  Utilisation par défaut. Vous pouvez personnaliser avec :");
-            System.out.println("    --walk=COEFF           (ex: 3.0 pour pénaliser la marche)");
-            System.out.println("    --transfer=SECONDES    (ex: 600 pour pénaliser les changements)");
-            System.out.println("    --avoid=TYPE1,TYPE2    (ex: TRAM,BUS pour les exclure)");
-            System.out.println("    --costs=TYPE:COEFF,... (ex: BUS:2.0,TRAM:2.5)");
-            System.out.println();
-        }
-    
-        long overallStartTime = System.currentTimeMillis();
+
 
         TransportNetwork network = new TransportNetwork();
 
@@ -33,7 +24,6 @@ public class Main {
             long buildGraphEndTime = System.currentTimeMillis();
             System.out.println("⏱️ Graphe construit en " + (buildGraphEndTime - buildGraphStartTime) + " ms");
 
-            System.out.println("✅ Chargement et construction du graphe terminé !");
 
             Scanner scanner = new Scanner(System.in);
             while (true) {
@@ -67,5 +57,6 @@ public class Main {
         } catch (IOException e) {
             e.printStackTrace();
         }
+
     }
 }
