@@ -26,7 +26,7 @@ public class GraphBuilder {
         stopTimes.parallelStream().forEach(st -> {
             tripsGrouped.computeIfAbsent(st.tripId, k -> Collections.synchronizedList(new ArrayList<>(20))).add(st);
         });
-        System.out.println("⏱️ Grouping trips completed in " + (System.currentTimeMillis() - startTime) + " ms");
+        System.out.println("⏱️ Regroupement des voyages effectués en " + (System.currentTimeMillis() - startTime) + " ms");
 
         Map<String, List<Edge>> localGraph = new ConcurrentHashMap<>(stops.size());
 
@@ -61,10 +61,10 @@ public class GraphBuilder {
         });
 
         schedulesByStop.entrySet().parallelStream().forEach(entry -> {
-            List<StopTime> horaires = entry.getValue();
-            for (int i = 0; i < horaires.size() - 1; i++) {
-                StopTime from = horaires.get(i);
-                StopTime to = horaires.get(i + 1);
+            List<StopTime> schedules = entry.getValue();
+            for (int i = 0; i < schedules.size() - 1; i++) {
+                StopTime from = schedules.get(i);
+                StopTime to = schedules.get(i + 1);
                 int waitTime = to.departureSeconds - from.departureSeconds;
 
                 if (waitTime > 0 && waitTime <= 3600) {
@@ -78,7 +78,6 @@ public class GraphBuilder {
 
         addWalkingEdges(localGraph, 50);
 
-        System.out.println("⏱️ Total buildGraphHybrid() completed in " + (System.currentTimeMillis() - startTime) + " ms");
         return localGraph;
     }
 
@@ -149,7 +148,6 @@ public class GraphBuilder {
                 }
             }
         }
-        System.out.println("🚶 Arêtes de marche ajoutées : " + added);
     }
 
     private String gridKey(double lat, double lon, double cellSizeDegrees) {

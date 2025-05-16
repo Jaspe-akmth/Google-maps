@@ -137,17 +137,13 @@ public class PathFinder {
                     totalTests.incrementAndGet();
 
                     if (result != null) {
-                        System.out.println("✅ " + source + " → " + target + " : " + result.totalDuration + " min [" + elapsed + " ms]");
                         synchronized (bestPath) {
                             if (result.totalDuration < bestDuration.get()) {
                                 bestDuration.set(result.totalDuration);
                                 bestPath.set(result);
                             }
                         }
-                    } else {
-                        System.out.println("❌ " + source + " → " + target + " : chemin introuvable [" + elapsed + " ms]");
                     }
-
                     return null;
                 });
             }
@@ -161,8 +157,6 @@ public class PathFinder {
             executor.shutdown();
         }
 
-        System.out.println("📝 " + totalTests.get() + " chemins testés en " + (System.currentTimeMillis() - globalStart) + " ms");
-
         if (bestPath.get() != null) {
             Utils utils = new Utils(graph, roads, stops);
             utils.printPath(bestPath.get().destinationStop, bestPath.get().previous, bestPath.get().distances);
@@ -170,9 +164,4 @@ public class PathFinder {
             System.out.println("❌ Aucun chemin valide trouvé.");
         }
     }
-
-
-
-
-
 }

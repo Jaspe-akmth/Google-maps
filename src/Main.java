@@ -26,15 +26,14 @@ public class Main {
             long loadFilesStartTime = System.currentTimeMillis();
             network.loadAllAgencies("GTFS", agencies, files);
             long loadFilesEndTime = System.currentTimeMillis();
-            System.out.println("⏱️ Files loaded in " + (loadFilesEndTime - loadFilesStartTime) + " ms");
+            System.out.println("⏱️ Fichiers chargés en " + (loadFilesEndTime - loadFilesStartTime) + " ms");
 
             long buildGraphStartTime = System.currentTimeMillis();
             network.buildGraph();
             long buildGraphEndTime = System.currentTimeMillis();
-            System.out.println("⏱️ Graph built in " + (buildGraphEndTime - buildGraphStartTime) + " ms");
+            System.out.println("⏱️ Graphe construit en " + (buildGraphEndTime - buildGraphStartTime) + " ms");
 
             System.out.println("✅ Chargement et construction du graphe terminé !");
-            System.out.println("📍 Nombre d'arrêts disponibles : " + network.stops.size());
 
             Scanner scanner = new Scanner(System.in);
             while (true) {
@@ -68,8 +67,5 @@ public class Main {
         } catch (IOException e) {
             e.printStackTrace();
         }
-
-        long overallEndTime = System.currentTimeMillis();
-        System.out.println("⏱️ Temps total d'exécution : " + (overallEndTime - overallStartTime) + " ms");
     }
 }
